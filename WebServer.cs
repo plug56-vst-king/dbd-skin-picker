@@ -65,8 +65,9 @@ internal static class WebServer
             var index=JObject.Parse(await http.GetStringAsync(url)); var entry=index["latest"] ?? throw new InvalidOperationException("Latest mapping not found");
             var mapUrl=(string?)entry["url"] ?? throw new InvalidOperationException("Missing mapping URL"); var filename=Path.GetFileName((string?)entry["fileName"] ?? "latest.usmap");
             var dir=Path.Combine(AppContext.BaseDirectory,"mappings"); Directory.CreateDirectory(dir); var dest=Path.Combine(dir,filename); var data=await http.GetByteArrayAsync(mapUrl); await File.WriteAllBytesAsync(dest,data); config.UsmapPath=dest;
-            await File.WriteAllTextAsync(Path.Combine(AppContext.BaseDirectory,"dbd-extract.config.json"),JsonConvert.SerializeObject(new { paksDir=config.PaksDir, aesKey=config.AesKey, usmapPath=dest, ueVersion=config.UeVersion.ToString() },Formatting.Indented)); Reload();
-            return Results.Ok(new { status=catalog==null?"error":"ok", usmapPath=dest, error=problem });
+            await File.WriteAllTextAsync(Path.Combine(AppContext.BaseDirectory,"dbd-extract.config.json"),JsonConvert.SerializeObject(new { paksDir=config.PaksDir, aesKey=config.AesKey, usmapPath=dest, ueVersion=config.UeVersion.ToString() },Formatting.Indented));
+            if (!string.IsNullOrWhiteSpace(config.PaksDir)) Reload();
+            return Results.Ok(new { status=string.IsNullOrWhiteSpace(config.PaksDir) || catalog != null ? "ok" : "error", usmapPath=dest, loaded=catalog != null, error=string.IsNullOrWhiteSpace(config.PaksDir) ? null : problem });
         } finally { gate.Release(); } });
         app.MapPost("/api/resolve", async (SelectionRequest r) => { await gate.WaitAsync(); try { if (catalog == null) return Results.Problem(problem,statusCode:503); try { var resolved=(r.ItemIds ?? []).Distinct(StringComparer.OrdinalIgnoreCase).Select(catalog.Resolve).ToList(); return Results.Ok(new { items=resolved, copyText=string.Join("\n\n",resolved.Select(x=>x.CopyText)) }); } catch (Exception ex) { return Results.BadRequest(new { error=ex.Message }); } } finally { gate.Release(); } });
         app.MapPost("/api/extract", async (ExtractRequest r) => { await gate.WaitAsync(); try {
