@@ -28,6 +28,7 @@ internal sealed class CatalogService : IDisposable
 
     public CatalogService(AppConfig cfg)
     {
+        if (string.IsNullOrWhiteSpace(cfg.AesKey)) throw new InvalidOperationException("Missing AES key. Enter your Dead by Daylight AES key in Settings.");
         provider = Program.CreateProvider(cfg, out _, out _);
         foreach (var path in provider.Files.Keys.Where(p => p.EndsWith("/CharacterDescriptionDB.uasset", StringComparison.OrdinalIgnoreCase)))
         {
@@ -69,6 +70,7 @@ internal sealed class CatalogService : IDisposable
             }
             catch (Exception e) { Console.Error.WriteLine($"Character table {path}: {e.Message}"); }
         }
+        if (Characters.Count == 0) { provider.Dispose(); throw new InvalidOperationException("No characters found. Check Paks folder, AES key, and .usmap mapping."); }
         Characters.Sort((a,b) => string.Compare(a.Name,b.Name,StringComparison.OrdinalIgnoreCase));
         var dict = new Dictionary<string, Skin>(StringComparer.OrdinalIgnoreCase);
         foreach (var path in provider.Files.Keys.Where(p => p.Contains(IconRoot, StringComparison.OrdinalIgnoreCase) && p.EndsWith(".uasset", StringComparison.OrdinalIgnoreCase)))

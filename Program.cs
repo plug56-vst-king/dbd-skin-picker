@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Text;
+using System.Text.RegularExpressions;
+using Microsoft.Win32;
 using CUE4Parse.Compression;
 using CUE4Parse.Encryption.Aes;
 using CUE4Parse.FileProvider;
@@ -27,7 +29,7 @@ internal sealed class AppConfig
     public string? AesKey { get; set; }
     public string? UsmapPath { get; set; }
     public string? MappingEndpointUrl { get; set; }
-    public EGame UeVersion { get; set; } = EGame.GAME_UE5_7;
+    public EGame UeVersion { get; set; } = EGame.GAME_DeadByDaylight_Old;
     public bool UeVersionExplicit { get; set; }
 }
 
@@ -52,6 +54,7 @@ internal static class Program
             var cfg = ParseGlobalFlags(rest, out var cmdArgs);
             LoadSavedSettings(cfg);
             LoadFModelSettings(cfg);
+            AutoDetectSettings(cfg);
 
             return cmd switch
             {
@@ -183,6 +186,77 @@ Global flags (auto-loaded from %APPDATA%\FModel\AppSettings.json if omitted):
                     }
                 }
             }
+        }
+    }
+
+    internal static void AutoDetectSettings(AppConfig cfg)
+    {
+        if (string.IsNullOrWhiteSpace(cfg.PaksDir) || !Directory.Exists(cfg.PaksDir))
+        {
+            var candidates = new List<string>();
+            var steamRoots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                if (OperatingSystem.IsWindows())
+                {
+                    foreach (var value in new[] {
+                        Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null),
+                        Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath", null) })
+                        if (value is string path && !string.IsNullOrWhiteSpace(path)) steamRoots.Add(path);
+                }
+            }
+            catch (Exception ex) { Console.Error.WriteLine($"Steam registry: {ex.Message}"); }
+            steamRoots.Add(@"C:\Program Files (x86)\Steam");
+            foreach (var root in steamRoots)
+            {
+                var libraries = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { root };
+                try
+                {
+                    var vdf = Path.Combine(root, "steamapps", "libraryfolders.vdf");
+                    if (File.Exists(vdf))
+                        foreach (Match match in Regex.Matches(File.ReadAllText(vdf), "\"path\"\\s*\"((?:\\\\\\\\|[^\"])*)\"", RegexOptions.IgnoreCase))
+                            libraries.Add(match.Groups[1].Value.Replace(@"\\", @"\"));
+                }
+                catch (Exception ex) { Console.Error.WriteLine($"Steam libraries: {ex.Message}"); }
+                foreach (var library in libraries)
+                    candidates.Add(Path.Combine(library, "steamapps", "common", "Dead by Daylight", "DeadByDaylight", "Content", "Paks"));
+            }
+            try
+            {
+                var epicFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Epic", "UnrealEngineLauncher", "LauncherInstalled.dat");
+                if (File.Exists(epicFile))
+                    foreach (var entry in JObject.Parse(File.ReadAllText(epicFile))["InstallationList"] ?? new JArray())
+                    {
+                        var location = (string?)entry["InstallLocation"];
+                        if (!string.IsNullOrWhiteSpace(location)) candidates.Add(Path.Combine(location, "DeadByDaylight", "Content", "Paks"));
+                    }
+            }
+            catch (Exception ex) { Console.Error.WriteLine($"Epic libraries: {ex.Message}"); }
+            foreach (var drive in "CDEFG")
+                foreach (var root in new[] { $@"{drive}:\Program Files (x86)\Steam", $@"{drive}:\Steam", $@"{drive}:\SteamLibrary" })
+                    candidates.Add(Path.Combine(root, "steamapps", "common", "Dead by Daylight", "DeadByDaylight", "Content", "Paks"));
+            foreach (var drive in "CDEFG")
+                foreach (var game in new[] { "DeadByDaylight", "Dead by Daylight" })
+                    candidates.Add(Path.Combine($@"{drive}:\Program Files\Epic Games", game, "DeadByDaylight", "Content", "Paks"));
+            foreach (var candidate in candidates)
+            {
+                try
+                {
+                    if (Directory.Exists(candidate) && Directory.EnumerateFiles(candidate).Any(f =>
+                        f.EndsWith(".pak", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".ucas", StringComparison.OrdinalIgnoreCase)))
+                    { cfg.PaksDir = candidate; break; }
+                }
+                catch (Exception ex) { Console.Error.WriteLine($"Paks detection: {ex.Message}"); }
+            }
+        }
+        if (string.IsNullOrWhiteSpace(cfg.UsmapPath) || !File.Exists(cfg.UsmapPath))
+        {
+            try
+            {
+                var dir = Path.Combine(AppContext.BaseDirectory, "mappings");
+                if (Directory.Exists(dir)) cfg.UsmapPath = Directory.EnumerateFiles(dir, "*.usmap").OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+            }
+            catch (Exception ex) { Console.Error.WriteLine($"Mapping detection: {ex.Message}"); }
         }
     }
 

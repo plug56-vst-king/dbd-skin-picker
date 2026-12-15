@@ -21,6 +21,21 @@ internal record FolderRequest(string? Path);
 
 internal static class WebServer
 {
+    private static async Task<string> DownloadLatestUsmapAsync(string? endpointUrl, int timeoutSec)
+    {
+        using var http = new HttpClient();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSec));
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("dbd-extract/1.0");
+        var index = JObject.Parse(await http.GetStringAsync(endpointUrl ?? "https://masusder.github.io/FModel-DbdMappings/index.json", timeout.Token));
+        var entry = index["latest"] ?? throw new InvalidOperationException("Latest mapping not found");
+        var mapUrl = (string?)entry["url"] ?? throw new InvalidOperationException("Missing mapping URL");
+        var filename = Path.GetFileName((string?)entry["fileName"] ?? "latest.usmap");
+        var data = await http.GetByteArrayAsync(mapUrl, timeout.Token);
+        var dir = Path.Combine(AppContext.BaseDirectory, "mappings"); Directory.CreateDirectory(dir);
+        var dest = Path.Combine(dir, filename); await File.WriteAllBytesAsync(dest, data, timeout.Token);
+        return dest;
+    }
+
     public static async Task<int> Run(AppConfig initial, List<string> args)
     {
         var port = 5678;
@@ -36,6 +51,11 @@ internal static class WebServer
         CatalogService? catalog = null;
         string? problem = null;
         void Reload() { catalog?.Dispose(); catalog = null; try { catalog = new CatalogService(config); problem = null; } catch (Exception ex) { problem = ex.Message; Console.Error.WriteLine(ex); } }
+        if (string.IsNullOrWhiteSpace(config.UsmapPath) || !File.Exists(config.UsmapPath))
+        {
+            try { config.UsmapPath = await DownloadLatestUsmapAsync(config.MappingEndpointUrl, 15); }
+            catch (Exception ex) { Console.Error.WriteLine($"Mapping auto-sync: {ex.Message}"); }
+        }
         Reload();
         app.Use(async (ctx, next) => {
             var host = ctx.Request.Host.Host;
@@ -60,11 +80,7 @@ internal static class WebServer
             catalog?.Dispose(); catalog=test; config=candidate; problem=null; return Results.Ok(new { status="ok" });
         } finally { gate.Release(); } });
         app.MapPost("/api/sync-map", async () => { await gate.WaitAsync(); try {
-            var url = config.MappingEndpointUrl ?? "https://masusder.github.io/FModel-DbdMappings/index.json";
-            using var http = new HttpClient { Timeout=TimeSpan.FromSeconds(60) }; http.DefaultRequestHeaders.UserAgent.ParseAdd("dbd-extract/1.0");
-            var index=JObject.Parse(await http.GetStringAsync(url)); var entry=index["latest"] ?? throw new InvalidOperationException("Latest mapping not found");
-            var mapUrl=(string?)entry["url"] ?? throw new InvalidOperationException("Missing mapping URL"); var filename=Path.GetFileName((string?)entry["fileName"] ?? "latest.usmap");
-            var dir=Path.Combine(AppContext.BaseDirectory,"mappings"); Directory.CreateDirectory(dir); var dest=Path.Combine(dir,filename); var data=await http.GetByteArrayAsync(mapUrl); await File.WriteAllBytesAsync(dest,data); config.UsmapPath=dest;
+            var dest = await DownloadLatestUsmapAsync(config.MappingEndpointUrl, 60); config.UsmapPath = dest;
             await File.WriteAllTextAsync(Path.Combine(AppContext.BaseDirectory,"dbd-extract.config.json"),JsonConvert.SerializeObject(new { paksDir=config.PaksDir, aesKey=config.AesKey, usmapPath=dest, ueVersion=config.UeVersion.ToString() },Formatting.Indented));
             if (!string.IsNullOrWhiteSpace(config.PaksDir)) Reload();
             return Results.Ok(new { status=string.IsNullOrWhiteSpace(config.PaksDir) || catalog != null ? "ok" : "error", usmapPath=dest, loaded=catalog != null, error=string.IsNullOrWhiteSpace(config.PaksDir) ? null : problem });
