@@ -1,0 +1,13 @@
+bin/
+obj/
+test-out/
+exports/
+dbd-extract.config.json
+*.usmap
+*.psk
+*.pskx
+*.png
+dist/
+publish/
+release/
+*.zip
