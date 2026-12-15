@@ -21,6 +21,12 @@ internal record FolderRequest(string? Path);
 
 internal static class WebServer
 {
+    private static string SafeFolderName(string name)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var safe = new string(name.Select(c => invalid.Contains(c) || char.IsControl(c) ? '_' : c).ToArray()).Trim().TrimEnd('.');
+        return string.IsNullOrEmpty(safe) ? "Unknown" : safe;
+    }
     private static async Task<string> DownloadLatestUsmapAsync(string? endpointUrl, int timeoutSec)
     {
         using var http = new HttpClient();
@@ -93,15 +99,20 @@ internal static class WebServer
             var dir=Path.GetFullPath(string.IsNullOrWhiteSpace(r.OutDir) ? Path.Combine(AppContext.BaseDirectory,"exports",DateTime.Now.ToString("yyyyMMdd-HHmmss")) : r.OutDir); Directory.CreateDirectory(dir);
             var before=Directory.GetFiles(dir,"*",SearchOption.AllDirectories).ToDictionary(x=>x,File.GetLastWriteTimeUtc,StringComparer.OrdinalIgnoreCase);
             var errors=new List<string>(); var options=new ExportOptions(meshFormat:EMeshFormat.ActorX,naniteMeshFormat:ENaniteMeshFormat.NaniteOnly,meshQuality:EMeshQuality.Highest,texturePlatform:ETexturePlatform.DesktopMobile,textureFormat:ETextureFormat.Png,exportMaterials:r.IncludeTextures != false,exportMorphTargets:true);
-            foreach (var path in selected.SelectMany(x=>x.Meshes).Distinct(StringComparer.OrdinalIgnoreCase)) { try {
+            var groups = selected.GroupBy(x=>x.CharacterCode, StringComparer.OrdinalIgnoreCase).ToList();
+            foreach (var group in groups) {
+            var target = groups.Count > 1 ? Path.Combine(dir, $"{SafeFolderName(group.Key)}_{SafeFolderName(group.First().CharacterName)}") : dir;
+            Directory.CreateDirectory(target);
+            foreach (var path in group.SelectMany(x=>x.Meshes).Distinct(StringComparer.OrdinalIgnoreCase)) { try {
                 var exports=catalog.Provider.LoadPackage(path).GetExports().ToList(); var obj=exports.FirstOrDefault(x=>x is USkeletalMesh or UStaticMesh) ?? throw new InvalidOperationException("Mesh not found");
-                var session=new ExportSession(); session.Add(obj); var results=await session.RunAsync(dir,options); errors.AddRange(results.Where(x=>!x.Success).Select(x=>$"{x.ObjectPath}: {x.Error?.Message}"));
-                if (r.IncludeProps != false) await File.WriteAllTextAsync(Path.Combine(dir,obj.Name+".props.json"),JsonConvert.SerializeObject(exports,Formatting.Indented),Encoding.UTF8);
+                var session=new ExportSession(); session.Add(obj); var results=await session.RunAsync(target,options); errors.AddRange(results.Where(x=>!x.Success).Select(x=>$"{x.ObjectPath}: {x.Error?.Message}"));
+                if (r.IncludeProps != false) await File.WriteAllTextAsync(Path.Combine(target,obj.Name+".props.json"),JsonConvert.SerializeObject(exports,Formatting.Indented),Encoding.UTF8);
             } catch (Exception ex) { errors.Add($"{path}: {ex.Message}"); } }
-            if (r.IncludeTextures != false) foreach (var path in selected.SelectMany(x=>x.Materials).Distinct(StringComparer.OrdinalIgnoreCase)) { try {
+            if (r.IncludeTextures != false) foreach (var path in group.SelectMany(x=>x.Materials).Distinct(StringComparer.OrdinalIgnoreCase)) { try {
                 var material = catalog.Provider.LoadPackage(path).GetExports().OfType<UMaterialInterface>().FirstOrDefault() ?? throw new InvalidOperationException("Material not found");
-                var session = new ExportSession(); session.Add(material); var results = await session.RunAsync(dir, options); errors.AddRange(results.Where(x=>!x.Success).Select(x=>$"{x.ObjectPath}: {x.Error?.Message}"));
+                var session = new ExportSession(); session.Add(material); var results = await session.RunAsync(target, options); errors.AddRange(results.Where(x=>!x.Success).Select(x=>$"{x.ObjectPath}: {x.Error?.Message}"));
             } catch (Exception ex) { errors.Add($"{path}: {ex.Message}"); } }
+            }
             foreach (var item in selected.Where(x=>x.Meshes.Count==0)) errors.Add($"{item.ItemId}: no matching mesh");
             var warnings = selected.Where(x => System.Text.RegularExpressions.Regex.IsMatch(x.ItemId, @"\d+_.+$") && x.Materials.Count == 0).Select(x => $"{x.ItemId}: variant material not found; exported mesh may use its default texture").ToArray();
             var manifestPath = Path.Combine(dir,"manifest.json");
