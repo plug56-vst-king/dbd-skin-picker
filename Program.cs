@@ -502,7 +502,8 @@ Global flags (auto-loaded from %APPDATA%\FModel\AppSettings.json if omitted):
             texturePlatform: ETexturePlatform.DesktopMobile,
             textureFormat: ETextureFormat.Png,
             exportMaterials: exportTextures,
-            exportMorphTargets: true
+            exportMorphTargets: true,
+            socketFormat: ESocketFormat.None
         );
 
         var primary = exports.FirstOrDefault(e => e is USkeletalMesh or UStaticMesh or UTexture or UMaterialInterface)

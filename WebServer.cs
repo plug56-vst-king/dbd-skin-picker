@@ -98,7 +98,7 @@ internal static class WebServer
             if (selected.Count == 0) return Results.BadRequest(new { error="Select at least one item" });
             var dir=Path.GetFullPath(string.IsNullOrWhiteSpace(r.OutDir) ? Path.Combine(AppContext.BaseDirectory,"exports",DateTime.Now.ToString("yyyyMMdd-HHmmss")) : r.OutDir); Directory.CreateDirectory(dir);
             var before=Directory.GetFiles(dir,"*",SearchOption.AllDirectories).ToDictionary(x=>x,File.GetLastWriteTimeUtc,StringComparer.OrdinalIgnoreCase);
-            var errors=new List<string>(); var options=new ExportOptions(meshFormat:EMeshFormat.ActorX,naniteMeshFormat:ENaniteMeshFormat.NaniteOnly,meshQuality:EMeshQuality.Highest,texturePlatform:ETexturePlatform.DesktopMobile,textureFormat:ETextureFormat.Png,exportMaterials:r.IncludeTextures != false,exportMorphTargets:true);
+            var errors=new List<string>(); var options=new ExportOptions(meshFormat:EMeshFormat.ActorX,naniteMeshFormat:ENaniteMeshFormat.NaniteOnly,meshQuality:EMeshQuality.Highest,texturePlatform:ETexturePlatform.DesktopMobile,textureFormat:ETextureFormat.Png,exportMaterials:r.IncludeTextures != false,exportMorphTargets:true,socketFormat:ESocketFormat.None);
             var groups = selected.GroupBy(x=>x.CharacterCode, StringComparer.OrdinalIgnoreCase).ToList();
             foreach (var group in groups) {
             var target = groups.Count > 1 ? Path.Combine(dir, $"{SafeFolderName(group.Key)}_{SafeFolderName(group.First().CharacterName)}") : dir;
@@ -114,13 +114,28 @@ internal static class WebServer
             } catch (Exception ex) { errors.Add($"{path}: {ex.Message}"); } }
             }
             foreach (var item in selected.Where(x=>x.Meshes.Count==0)) errors.Add($"{item.ItemId}: no matching mesh");
-            var warnings = selected.Where(x => System.Text.RegularExpressions.Regex.IsMatch(x.ItemId, @"\d+_.+$") && x.Materials.Count == 0).Select(x => $"{x.ItemId}: variant material not found; exported mesh may use its default texture").ToArray();
-            var manifestPath = Path.Combine(dir,"manifest.json");
+            var warnings = selected.Where(x => System.Text.RegularExpressions.Regex.IsMatch(x.ItemId, @"\d+_.+$") && x.Materials.Count == 0).Select(x => $"{x.ItemId}: variant material not found; exported mesh may use its default texture").Concat(selected.SelectMany(x => x.MissingMaterialSlots)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var manifestFileName = selected.Count == 1 ? $"{SafeFolderName(selected[0].ItemId)}.manifest.json"
+                : groups.Count == 1 ? $"{SafeFolderName(groups[0].Key)}_{SafeFolderName(groups[0].First().CharacterName)}_{selected.Count}items.manifest.json"
+                : $"DBD_{groups.Count}chars_{selected.Count}items.manifest.json";
+            var manifestPath = Path.Combine(dir, manifestFileName);
             var files=Directory.GetFiles(dir,"*",SearchOption.AllDirectories).Where(f=>!string.Equals(f,manifestPath,StringComparison.OrdinalIgnoreCase) && (!before.TryGetValue(f,out var old)||File.GetLastWriteTimeUtc(f)!=old)).OrderBy(x=>x).ToArray();
+            string? ExportedPath(string asset, string target, params string[] extensions)
+            {
+                var relative = Path.ChangeExtension(asset.Replace('/', Path.DirectorySeparatorChar), null);
+                return extensions.Select(ext => Path.Combine(target, relative + ext))
+                    .Where(f => files.Contains(f, StringComparer.OrdinalIgnoreCase))
+                    .Select(f => Path.GetRelativePath(dir, f).Replace('\\', '/')).FirstOrDefault();
+            }
             var manifest = new {
+                schemaVersion = 2,
                 generatedAt = DateTimeOffset.Now, outDir = dir,
                 character = selected.Select(x=>new { code=x.CharacterCode, name=x.CharacterName }).Distinct().ToArray(),
-                selectedItems = selected.Select(x=>new { itemId=x.ItemId, category=x.Category, matchMode=x.MatchMode, meshes=x.Meshes, materials=x.Materials, baseHeadIncluded=x.BaseHeadIncluded }),
+                selectedItems = selected.Select(x=>new { itemId=x.ItemId, category=x.Category, matchMode=x.MatchMode, meshes=x.Meshes, materials=x.Materials, baseHeadIncluded=x.BaseHeadIncluded, materialOverrides=x.MaterialOverrides.Select(o=>new {
+                    mesh=o.Mesh, pskFile=ExportedPath(o.Mesh, groups.Count > 1 ? Path.Combine(dir, $"{SafeFolderName(x.CharacterCode)}_{SafeFolderName(x.CharacterName)}") : dir, ".psk", ".pskx"),
+                    slotIndex=o.SlotIndex, slotName=o.SlotName, defaultMaterial=o.DefaultMaterial, overrideMaterial=o.OverrideMaterial,
+                    overrideMaterialJson=o.OverrideMaterial == null ? null : ExportedPath(o.OverrideMaterial, groups.Count > 1 ? Path.Combine(dir, $"{SafeFolderName(x.CharacterCode)}_{SafeFolderName(x.CharacterName)}") : dir, ".json")
+                }) }),
                 exportedFiles = new { psk=files.Where(f=>f.EndsWith(".psk",StringComparison.OrdinalIgnoreCase)||f.EndsWith(".pskx",StringComparison.OrdinalIgnoreCase)).ToArray(), png=files.Where(f=>f.EndsWith(".png",StringComparison.OrdinalIgnoreCase)).ToArray(), json=files.Where(f=>f.EndsWith(".json",StringComparison.OrdinalIgnoreCase)).ToArray() },
                 note = "Use only the files listed in this manifest for the selected items. Other files in this folder may be from earlier exports. Asset matching uses file names and should be checked.", warnings, errors
             };

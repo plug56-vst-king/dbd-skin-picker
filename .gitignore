@@ -11,3 +11,6 @@ dist/
 publish/
 release/
 *.zip
+
+__pycache__/
+*.pyc
