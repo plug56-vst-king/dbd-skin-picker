@@ -2,6 +2,53 @@
 
 A Windows skin picker and asset exporter for Dead by Daylight, with an optional Blender importer. [ภาษาไทย](#ภาษาไทย)
 
+[Download for Windows x64 · ดาวน์โหลด](https://github.com/plug56-vst-king/dbd-skin-picker/releases/tag/v1.3.0) · [Blender](#4-blender) · [CLI](#build-from-source-and-cli)
+
+## Quick start · จากแอปถึง Blender
+
+### 1. Windows
+
+แตก ZIP แล้วดับเบิลคลิก `dbd-extract.exe` เปิดหน้าต่างโปรแกรมทิ้งไว้ระหว่างใช้เว็บ ถ้าเบราว์เซอร์ไม่เปิดเอง เข้า `http://127.0.0.1:5678/` บนเครื่องเดียวกัน
+
+ถ้ายังไม่ขึ้น **พร้อม** ให้กด **⚙ ตั้งค่า** มุมขวาบน ตรวจโฟลเดอร์ Paks, ไฟล์ .usmap และคีย์ AES ของคุณ แล้วบันทึกและโหลดใหม่ เมื่อพร้อม พิมพ์ `S41` ในช่องค้นหาแล้วคลิก **Sable Ward**
+
+Extract the ZIP and run `dbd-extract.exe`. Keep it running. If the browser does not open, visit `http://127.0.0.1:5678/` on the same PC. Use **TH / EN** at the top right to switch languages. If the catalog does not load, check [Settings](#windows-setup). Search for `S41` and click **Sable Ward**.
+
+![หน้าเลือกตัวละคร มีปุ่มตั้งค่าด้านขวาบนและช่องค้นหาเหนือรูปตัวละคร / Character search and Settings](docs/images/characters.png)
+
+### 2. Skin selection · เลือกสกิน
+
+เลือกได้หนึ่งชิ้นต่อหมวด กดรูปเดิมซ้ำเพื่อยกเลิก เครื่องหมาย ✓ บอกหมวดที่เลือกแล้ว ตัวอย่างนี้เลือก **หัว ลำตัว ขา** ตรวจยอด 3 ชิ้นที่แถบล่าง แล้วกด **ถัดไป: ตรวจสอบไฟล์ →**
+
+Pick one item per category. Click again to deselect. To follow the example, search for each ID below, select its card, then clear the search. Check the count at the bottom and click the red button to review the files.
+
+| Head · หัว | Torso · ลำตัว | Legs · ขา |
+| --- | --- | --- |
+| `S41_Head01_01` | `S41_Torso015` | `S41_Legs006_01` |
+
+![เครื่องหมายถูกสามหมวดและปุ่มตรวจสอบไฟล์ขวาล่าง / Three selected categories and the review button](docs/images/skins.png)
+
+### 3. Export · ส่งออก
+
+เลื่อนลงท้ายหน้าสรุป เว้นปลายทางว่างเพื่อสร้างโฟลเดอร์ใหม่ใน `exports` ติ๊ก PNG และ JSON ตามภาพ กด **แตกไฟล์ลงโฟลเดอร์** → **เปิดโฟลเดอร์** มองหาชื่อหลังคำว่า **Manifest** เก็บไฟล์ทั้งหมดไว้ด้วยกัน
+
+Scroll to the bottom of the review. Leave the destination blank for a new folder under `exports`. Keep PNG and JSON checked, click the red export button, then open the folder. Keep the meshes and textures with the file listed beside **Manifest**.
+
+![ผลส่งออก แสดงตำแหน่งไฟล์ manifest และคำเตือน / Export controls, manifest path and warnings](docs/images/export.png)
+
+> **คำเตือน 4 รายการในภาพ** หมายถึงหาวัสดุบางรุ่นไม่เจอ โมเดลยังเข้า Blender ได้ แต่สีอาจต่างจากในเกม ตรวจผม เสื้อ และรองเท้าใน Material Preview
+>
+> **The four warnings** concern missing material variants. This example still imports, but some colours may fall back to defaults. Check the hair, shirt and boots in Material Preview.
+
+### 4. Blender
+
+1. **ติดตั้งครั้งแรก** เปิดใช้ `blender3d_import_psk_psa` ก่อน จากนั้นไปที่ **Edit → Preferences → Add-ons → เมนู ▾ → Install from Disk…** เลือก `blender-addon/dbd_skin_importer.py` แล้วเปิด **SKI Skin import Manifest** · [English installation steps](#blender-addon)
+2. **เปิดแถบขวา** วางเมาส์บนพื้นที่ 3D กด **N** แล้วคลิกแท็บแนวตั้ง **DBD** ในภาพอยู่ล่างขวาของพื้นที่ 3D · Hover over the 3D Viewport, press **N** and choose the vertical **DBD** tab.
+3. **นำเข้า** กด **Import Skin Manifest (.json)** ด้านบนของแถบ เลือก `S41_Sable Ward_3items.manifest.json` เพียงไฟล์เดียว · Click **Import Skin Manifest (.json)** and select the file ending in `.manifest.json`. The importer loads the parts together.
+4. **ดูผล** กด **Z → Material Preview** เพื่อดูสี ดูชิ้นส่วนใน Outliner มุมขวาบน · Use **Z → Material Preview** for textures. The Outliner at the top right lists the imported parts under `DBD_S41_Sable Ward`.
+
+![Sable Ward ใน Material Preview พร้อมแท็บ DBD และปุ่ม Import Skin Manifest / Blender sidebar and imported character](docs/images/blender.png)
+
 ## What's new in v1.3.0
 
 - Mesh-driven material slot resolution and `materialOverrides` in manifest schema 2.
