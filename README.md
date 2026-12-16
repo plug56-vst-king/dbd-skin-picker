@@ -1,61 +1,63 @@
-﻿# DBD Skin Picker
+# DBD Skin Picker
 
-A Windows skin picker and asset exporter for Dead by Daylight, with an optional Blender importer. [ภาษาไทย](#ภาษาไทย)
+เลือกสกิน Dead by Daylight → แตกไฟล์ → เปิดใน Blender
 
-[Download for Windows x64 · ดาวน์โหลด](https://github.com/plug56-vst-king/dbd-skin-picker/releases/tag/v1.3.0) · [Blender](#4-blender) · [CLI](#build-from-source-and-cli)
+**[⬇ ดาวน์โหลด Windows 64-bit (.zip)](https://github.com/plug56-vst-king/dbd-skin-picker/releases/download/v1.3.0/dbd-skin-picker-v1.3.0-win-x64.zip)** · [ไปที่ Blender](#5-blender) · [English](#english)
 
-## Quick start · จากแอปถึง Blender
+### 1. เปิดแอป
 
-### 1. Windows
+แตก ZIP → เปิด `dbd-extract.exe` ค้างไว้ → ใช้ต่อในเบราว์เซอร์
 
-แตก ZIP แล้วดับเบิลคลิก `dbd-extract.exe` เปิดหน้าต่างโปรแกรมทิ้งไว้ระหว่างใช้เว็บ ถ้าเบราว์เซอร์ไม่เปิดเอง เข้า `http://127.0.0.1:5678/` บนเครื่องเดียวกัน
+### 2. เลือกตัวละคร
 
-ถ้ายังไม่ขึ้น **พร้อม** ให้กด **⚙ ตั้งค่า** มุมขวาบน ตรวจโฟลเดอร์ Paks, ไฟล์ .usmap และคีย์ AES ของคุณ แล้วบันทึกและโหลดใหม่ เมื่อพร้อม พิมพ์ `S41` ในช่องค้นหาแล้วคลิก **Sable Ward**
+พิมพ์ชื่อหรือรหัส เช่น `S41` → กดรูป **Sable Ward**
 
-Extract the ZIP and run `dbd-extract.exe`. Keep it running. If the browser does not open, visit `http://127.0.0.1:5678/` on the same PC. Use **TH / EN** at the top right to switch languages. If the catalog does not load, check [Settings](#windows-setup). Search for `S41` and click **Sable Ward**.
+![ช่องค้นหาอยู่เหนือรูปตัวละคร ปุ่มตั้งค่าอยู่ขวาบน](docs/images/characters.png)
 
-![หน้าเลือกตัวละคร มีปุ่มตั้งค่าด้านขวาบนและช่องค้นหาเหนือรูปตัวละคร / Character search and Settings](docs/images/characters.png)
+### 3. เลือกสกิน
 
-### 2. Skin selection · เลือกสกิน
+เลือก **หัว → ลำตัว → ขา** อย่างละชิ้น → กด **ถัดไป: ตรวจสอบไฟล์** ขวาล่าง
 
-เลือกได้หนึ่งชิ้นต่อหมวด กดรูปเดิมซ้ำเพื่อยกเลิก เครื่องหมาย ✓ บอกหมวดที่เลือกแล้ว ตัวอย่างนี้เลือก **หัว ลำตัว ขา** ตรวจยอด 3 ชิ้นที่แถบล่าง แล้วกด **ถัดไป: ตรวจสอบไฟล์ →**
+![หมวดที่เลือกแล้วมีเครื่องหมายถูก กดรูปเดิมซ้ำเพื่อยกเลิก](docs/images/skins.png)
 
-Pick one item per category. Click again to deselect. To follow the example, search for each ID below, select its card, then clear the search. Check the count at the bottom and click the red button to review the files.
+### 4. แตกไฟล์
 
-| Head · หัว | Torso · ลำตัว | Legs · ขา |
-| --- | --- | --- |
-| `S41_Head01_01` | `S41_Torso015` | `S41_Legs006_01` |
+เว้นช่องปลายทางว่าง → ติ๊ก **PNG + JSON** → กด **แตกไฟล์ลงโฟลเดอร์** → **เปิดโฟลเดอร์**
 
-![เครื่องหมายถูกสามหมวดและปุ่มตรวจสอบไฟล์ขวาล่าง / Three selected categories and the review button](docs/images/skins.png)
+จำชื่อไฟล์ท้าย `.manifest.json` ไว้ใช้ใน Blender
 
-### 3. Export · ส่งออก
+![ดูชื่อไฟล์ที่บรรทัด Manifest ใต้ปุ่มแตกไฟล์](docs/images/export.png)
 
-เลื่อนลงท้ายหน้าสรุป เว้นปลายทางว่างเพื่อสร้างโฟลเดอร์ใหม่ใน `exports` ติ๊ก PNG และ JSON ตามภาพ กด **แตกไฟล์ลงโฟลเดอร์** → **เปิดโฟลเดอร์** มองหาชื่อหลังคำว่า **Manifest** เก็บไฟล์ทั้งหมดไว้ด้วยกัน
+### 5. Blender
 
-Scroll to the bottom of the review. Leave the destination blank for a new folder under `exports`. Keep PNG and JSON checked, click the red export button, then open the folder. Keep the meshes and textures with the file listed beside **Manifest**.
+<details>
+<summary>ยังไม่มีแท็บ DBD? กดดูวิธีติดตั้ง</summary>
 
-![ผลส่งออก แสดงตำแหน่งไฟล์ manifest และคำเตือน / Export controls, manifest path and warnings](docs/images/export.png)
+1. ใช้ Blender 4.2 ขึ้นไป → ติดตั้งและเปิด `blender3d_import_psk_psa` ก่อน
+2. **Edit → Preferences → Add-ons → ▾ → Install from Disk…**
+3. เลือก `blender-addon/dbd_skin_importer.py` จาก ZIP → เปิด **SKI Skin import Manifest**
 
-> **คำเตือน 4 รายการในภาพ** หมายถึงหาวัสดุบางรุ่นไม่เจอ โมเดลยังเข้า Blender ได้ แต่สีอาจต่างจากในเกม ตรวจผม เสื้อ และรองเท้าใน Material Preview
->
-> **The four warnings** concern missing material variants. This example still imports, but some colours may fall back to defaults. Check the hair, shirt and boots in Material Preview.
+</details>
 
-### 4. Blender
+ชี้เมาส์ในช่อง 3D → กด **N** → แท็บ **DBD** ด้านขวา → **Import Skin Manifest (.json)**
 
-1. **ติดตั้งครั้งแรก** เปิดใช้ `blender3d_import_psk_psa` ก่อน จากนั้นไปที่ **Edit → Preferences → Add-ons → เมนู ▾ → Install from Disk…** เลือก `blender-addon/dbd_skin_importer.py` แล้วเปิด **SKI Skin import Manifest** · [English installation steps](#blender-addon)
-2. **เปิดแถบขวา** วางเมาส์บนพื้นที่ 3D กด **N** แล้วคลิกแท็บแนวตั้ง **DBD** ในภาพอยู่ล่างขวาของพื้นที่ 3D · Hover over the 3D Viewport, press **N** and choose the vertical **DBD** tab.
-3. **นำเข้า** กด **Import Skin Manifest (.json)** ด้านบนของแถบ เลือก `S41_Sable Ward_3items.manifest.json` เพียงไฟล์เดียว · Click **Import Skin Manifest (.json)** and select the file ending in `.manifest.json`. The importer loads the parts together.
-4. **ดูผล** กด **Z → Material Preview** เพื่อดูสี ดูชิ้นส่วนใน Outliner มุมขวาบน · Use **Z → Material Preview** for textures. The Outliner at the top right lists the imported parts under `DBD_S41_Sable Ward`.
+เลือกไฟล์ `.manifest.json` → กด **Z → Material Preview** เพื่อดูสี
 
-![Sable Ward ใน Material Preview พร้อมแท็บ DBD และปุ่ม Import Skin Manifest / Blender sidebar and imported character](docs/images/blender.png)
+![ปุ่ม Import Skin Manifest อยู่ด้านบนของแถบ DBD ข้างโมเดล Sable Ward](docs/images/blender.png)
 
-## What's new in v1.3.0
+<details>
+<summary>เว็บไม่เปิด / ไม่เจอตัวละคร / สีเพี้ยน</summary>
 
-- Mesh-driven material slot resolution and `materialOverrides` in manifest schema 2.
-- ActorX `.psk` export without bone sockets (`ESocketFormat.None`), matching FModel's socket setting for skeleton-fusing workflows.
-- Named manifests: `<itemId>.manifest.json`, `<code>_<name>_<N>items.manifest.json`, or `DBD_<N>chars_<N>items.manifest.json`.
-- TH/EN web interface with language saved locally, and a fix for cross-character DLC folders such as Aurora (The Twins and Élodie).
-- Blender addon: **SKI Skin import Manifest**.
+- **เว็บไม่เปิด** → เปิด `http://127.0.0.1:5678/` บนเครื่องที่รันแอป
+- **ไม่เจอตัวละคร** → ⚙ ตั้งค่า → ตรวจโฟลเดอร์ Paks, ไฟล์ .usmap และคีย์ AES ของคุณ → บันทึกและโหลดใหม่
+- **สีเพี้ยน** → เก็บไฟล์ที่แตกไว้ด้วยกัน ตรวจคำเตือนใต้ Manifest ถ้าหาวัสดุไม่เจอ บางชิ้นจะใช้สีพื้นฐาน
+
+</details>
+
+### English
+
+<details>
+<summary>Windows setup & Blender import</summary>
 
 ## Windows setup
 
@@ -71,6 +73,19 @@ Requires Blender 4.2 or newer (tested on 4.5.16), and the separate `blender3d_im
 2. In Blender, choose **Edit > Preferences > Add-ons > Install from Disk...**, select the file and enable **Import-Export: SKI Skin import Manifest**. On versions with the legacy addon installer, use the install-from-disk option in the Add-ons preferences menu.
 3. Export your skin using DBD Skin Picker. In Blender choose **File > Import > SKI Skin import Manifest (.json)**, or press **N** in the 3D Viewport, open **DBD**, and select **Import Skin Manifest (.json)**. Choose the exported `*.manifest.json`.
 4. To hide bones, use **Viewport Overlays > Bones**. Select a model and press **Numpad .** to frame it. A separate Fuse Skeletons addon can be used for merging skeletons.
+
+</details>
+
+<details>
+<summary>v1.3.0 · Build · CLI · ข้อจำกัด / License</summary>
+
+## What's new in v1.3.0
+
+- Mesh-driven material slot resolution and `materialOverrides` in manifest schema 2.
+- ActorX `.psk` export without bone sockets (`ESocketFormat.None`), matching FModel's socket setting for skeleton-fusing workflows.
+- Named manifests: `<itemId>.manifest.json`, `<code>_<name>_<N>items.manifest.json`, or `DBD_<N>chars_<N>items.manifest.json`.
+- TH/EN web interface with language saved locally, and a fix for cross-character DLC folders such as Aurora (The Twins and Élodie).
+- Blender addon: **SKI Skin import Manifest**.
 
 ## Build from source and CLI
 
@@ -95,41 +110,10 @@ Matching uses asset names; inspect warnings and output, especially recolours. So
 
 [MIT License](LICENSE). Neither the repository nor release contains AES keys, `.usmap` mappings or game assets. Use only game data you are entitled to access. This independent project is not affiliated with Behaviour Interactive.
 
----
-
-## ภาษาไทย
-
-โปรแกรมเลือกและสกัดสกิน Dead by Daylight บน Windows พร้อม Addon เสริมสำหรับ Blender
-
-### ของใหม่ใน v1.3.0
-
-- จับคู่วัสดุจาก slot ของโมเดล และบันทึก `materialOverrides` ใน manifest schema 2
-- ส่งออก `.psk` โดยไม่รวม Bone Sockets (`ESocketFormat.None`) ตามการตั้งค่า FModel เพื่อใช้กับ workflow รวมโครงกระดูก
-- ชื่อ manifest ตามรายการ เช่น `<itemId>.manifest.json`, `<code>_<name>_<N>items.manifest.json` หรือ `DBD_<N>chars_<N>items.manifest.json`
-- หน้าเว็บสลับ TH/EN และจำภาษา พร้อมแก้การจัดหมวด DLC ที่มีหลายตัวละคร เช่น Aurora (The Twins และ Élodie)
-- แถม Blender Addon **SKI Skin import Manifest**
-
-### ติดตั้งและใช้งานแอป Windows
-
-1. ดาวน์โหลด `dbd-skin-picker-v1.3.0-win-x64.zip` จาก [GitHub Releases](https://github.com/plug56-vst-king/dbd-skin-picker/releases) แตกไฟล์แล้วเปิด `dbd-extract.exe`
-2. แอปจะลองตรวจการตั้งค่า FModel หรือเกม Steam/Epic อัตโนมัติ เปิด **Settings** ตรวจโฟลเดอร์ Paks และ mapping กด **Sync latest .usmap** หากจำเป็น ใส่ AES key ของตัวเอง แล้วกดบันทึกและโหลดใหม่ การดาวน์โหลด mapping และไลบรารีบีบอัดอาจต้องใช้อินเทอร์เน็ต
-3. กด TH/EN มุมขวาบนเพื่อสลับภาษา เลือกตัวละครและสกิน ตรวจรายการแล้วส่งออกลงโฟลเดอร์ เปิดแอปค้างไว้ระหว่างใช้งานหน้าเว็บ
-
-### ติดตั้งและใช้งาน Blender Addon
-
-ต้องมี Blender 4.2 ขึ้นไป (ทดสอบ 4.5.16) และติดตั้งพร้อมเปิด Addon แยก `blender3d_import_psk_psa` ก่อน ซึ่งเพิ่มคำสั่ง `bpy.ops.import_scene.psk`
-
-1. ใช้ไฟล์ `blender-addon/dbd_skin_importer.py` จาก ZIP หรือ repo
-2. ใน Blender ไปที่ **Edit > Preferences > Add-ons > Install from Disk...** เลือกไฟล์ แล้วเปิด **Import-Export: SKI Skin import Manifest** หากใช้ตัวติดตั้ง legacy ให้เลือกคำสั่งติดตั้งจากดิสก์ในเมนู Add-ons
-3. สกัดสกินจากแอป แล้วใน Blender เลือก **File > Import > SKI Skin import Manifest (.json)** หรือกด **N** ใน 3D Viewport เปิดแท็บ **DBD** แล้วกด **Import Skin Manifest (.json)** จากนั้นเลือก `*.manifest.json`
-4. ซ่อนกระดูกผ่าน **Viewport Overlays > Bones** เลือกโมเดลแล้วกด **Numpad .** เพื่อซูมไปยังชิ้นนั้น และใช้ Addon Fuse Skeletons แยกต่างหากเพื่อรวมโครงกระดูกได้
-
-### Build และ CLI
-
-ติดตั้ง .NET 10 SDK แล้วใช้คำสั่ง `dotnet publish` และคำสั่ง CLI ทั้งหมดตามตัวอย่างในหัวข้อ **Build from source and CLI** ด้านบน
-
 ### ข้อจำกัดและสิทธิ์
 
 การจับคู่ใช้ชื่อไฟล์ ควรตรวจ warnings และผลสกัด โดยเฉพาะสกินเปลี่ยนสี สกินเก่าบางชุดมีชื่อวัสดุ A/B ไม่ตรง slot อาจต้องแก้เอง การส่งออกหลายรายการที่มีตัวละครและจำนวนชิ้นเท่ากันจะใช้ชื่อ manifest ซ้ำ และการส่งออกชื่อหรือ asset ซ้ำลงโฟลเดอร์เดิมอาจทับไฟล์เก่า หากต้องเก็บแยกให้ใช้คนละโฟลเดอร์
 
 เผยแพร่ภายใต้ [MIT License](LICENSE) ไม่มี AES key, `.usmap` หรือไฟล์เกมใน repo และ release โปรดใช้เฉพาะข้อมูลเกมที่มีสิทธิ์ใช้งาน โปรเจกต์นี้เป็นอิสระและไม่เกี่ยวข้องกับ Behaviour Interactive
+
+</details>
