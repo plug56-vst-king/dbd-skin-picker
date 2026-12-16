@@ -137,7 +137,7 @@ internal static class WebServer
                     var material = catalog.Provider.LoadPackage(path).GetExports().OfType<UMaterialInterface>().FirstOrDefault() ?? throw new InvalidOperationException("Material not found");
                     var session = new ExportSession(); session.Add(material); var results = await session.RunAsync(target, options); errors.AddRange(results.Where(x=>!x.Success).Select(x=>$"{x.ObjectPath}: {x.Error?.Message}"));
                 } catch (Exception ex) { errors.Add($"{path}: {ex.Message}"); } }
-                foreach (var item in group.Where(x=>x.Meshes.Count==0)) errors.Add($"{item.ItemId}: no matching mesh");
+                foreach (var item in group.Where(x=>x.Meshes.Count==0)) errors.Add($"{item.ItemId}: no 3D model in game files (icon only)");
                 var warnings = group.Where(x => System.Text.RegularExpressions.Regex.IsMatch(x.ItemId, @"^[^_]+_[a-zA-Z]+_?\d+_.+$") && x.Materials.Count == 0).Select(x => $"{x.ItemId}: variant material not found; exported mesh may use its default texture").Concat(group.SelectMany(x => x.MissingMaterialSlots)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 var manifestFileName = group.Count() == 1 ? $"{SafeFolderName(group.First().ItemId)}.manifest.json" : $"{folder}_{group.Count()}items.manifest.json";
                 var manifestPath = Path.Combine(target, manifestFileName);
@@ -148,7 +148,7 @@ internal static class WebServer
                 var psks = files.Where(f => f.EndsWith(".psk", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".pskx", StringComparison.OrdinalIgnoreCase)).ToArray();
                 if (psks.Length == 0)
                 {
-                    if (errors.Count == 0) allErrors.Add($"{folder}: no matching mesh");
+                    if (errors.Count == 0) allErrors.Add($"{folder}: no 3D model in game files (icon only)");
                     continue;
                 }
                 string? ExportedPath(string asset, params string[] extensions)

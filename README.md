@@ -2,7 +2,7 @@
 
 Pick a Dead by Daylight skin → Export files → Open in Blender
 
-**[Windows 64-bit · Test build](https://github.com/plug56-vst-king/dbd-skin-picker/releases/tag/v1.4.0-rc.1)** · [Stable release](https://github.com/plug56-vst-king/dbd-skin-picker/releases/latest) · [ภาษาไทย](#ภาษาไทย)
+**[Download for Windows 64-bit (v1.4.0)](https://github.com/plug56-vst-king/dbd-skin-picker/releases/latest)** · [ภาษาไทย](#ภาษาไทย)
 
 Update the app and the bundled add-on together. Re-export to a fresh folder. Older screenshots show DBD instead of SKI.
 
@@ -62,7 +62,7 @@ Select the `.manifest.json` file → Press **Z → Material Preview** to see the
 
 เลือกสกิน Dead by Daylight → แตกไฟล์ → เปิดใน Blender
 
-**[ดาวน์โหลด Windows 64-bit · รุ่นทดสอบ](https://github.com/plug56-vst-king/dbd-skin-picker/releases/tag/v1.4.0-rc.1)** · [รุ่นหลัก](https://github.com/plug56-vst-king/dbd-skin-picker/releases/latest) · [English](#ski-skin-picker)
+**[ดาวน์โหลด Windows 64-bit (v1.4.0)](https://github.com/plug56-vst-king/dbd-skin-picker/releases/latest)** · [English](#ski-skin-picker)
 
 อัปเดตแอปและ Addon ใน ZIP พร้อมกัน แล้วส่งออกลงโฟลเดอร์ใหม่ ภาพเก่าใช้ชื่อ DBD ตอนนี้ใช้ SKI
 
@@ -117,13 +117,14 @@ Select the `.manifest.json` file → Press **Z → Material Preview** to see the
 </details>
 
 <details>
-<summary>v1.4.0-rc.1 · Build · CLI · ข้อจำกัด / License</summary>
+<summary>v1.4.0 · Build · CLI · ข้อจำกัด / License</summary>
 
-## Material fixes in v1.4.0-rc.1
+## What's new in v1.4.0
 
-- Keep garment variants off base skin slots. Handle hair masks, legacy gradients and overlapping character IDs.
-- Automated matching flagged 3,635 of 9,282 entries, including 1,167 without a matching mesh. A warning can also mean a default material was kept. Only selected imports were checked in Blender.
-- ตรวจอัตโนมัติพบ 3,635 รายการที่ต้องตรวจต่อ รวม 1,167 รายการที่หาโมเดลไม่เจอ บางคำเตือนหมายถึงใช้สีเดิม ทดสอบใน Blender เฉพาะตัวอย่าง
+- **Version-first & special skins (+146 skins fixed):** supports newer `*_V01_*` naming (K44, K45, S54, S55), bare `/Models/` meshes without `SKM_`, single-set plugin folder numbers, and legacy special IDs (`CV01–04`, `Peng`, `DG_01`, `OhmWrecker`, `Swift`, `Marth88`), while excluding `*_REF` preview meshes.
+- **Hair alpha & V01 base heads:** fixes HairLibrary alpha masks (`ID RootTip Mask`) when diffuse isn't a height map, and attaches V01 base heads (`_V01_001_Head`) automatically for `_HAcc`-only survivor skins.
+- **Cleaner warnings & UI:** removes all 124 redundant variant warnings, clearly labels icon-only entries (disabling Export when none have a 3D mesh), and fixes corrupted Thai slot warning text.
+- **อัปเดตหลัก v1.4.0:** รองรับชื่อโมเดลแบบใหม่และรหัสพิเศษเพิ่ม 146 สกิน แก้ Alpha เส้นผมและใบหน้าพื้นฐานตัวละครรุ่นใหม่ ตัดคำเตือนซ้ำซ้อนเหลือ 0 แยกสกินเฉพาะไอคอนชัด และแก้ข้อความภาษาไทยเพี้ยน
 
 ## v1.3.0
 

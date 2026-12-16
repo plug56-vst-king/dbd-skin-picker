@@ -141,11 +141,50 @@ internal sealed class CatalogService : IDisposable
         if (candidates.Length > 1) throw new ArgumentException($"Ambiguous item {id}. Use characterCode:itemId.");
         var item = candidates.SingleOrDefault() ?? throw new KeyNotFoundException($"Unknown item: {id}");
         var character = Characters.First(c => c.Code == item.CharacterCode);
-        var m = Regex.Match(item.Id, @"^[^_]+_(head|torso|legs|weapon|body|outfit|mask|arms|w)_?(\d+)(.*)$", RegexOptions.IgnoreCase);
-        if (!m.Success) return new(item.Id,character.Code,character.Name,item.Category,item.IconPath,"fallback",[],[],[],[],false,$"{item.Id}\nNo matching model found.");
-        var slot = m.Groups[1].Value;
-        var digits = m.Groups[2].Value;
-        var variant = m.Groups[3].Value;
+        (string Slot, string Digits, string Variant, string[]? Tokens)? Special(string id)
+        {
+            var cv = Regex.Match(id, @"^[^_]+_outfit_CV(0[1-4])$", RegexOptions.IgnoreCase);
+            if (cv.Success) return ("outfit", "01", "_CV" + cv.Groups[1].Value, ["CV" + cv.Groups[1].Value]);
+            if (id.Equals("MT_Mask_DG_01", StringComparison.OrdinalIgnoreCase)) return ("head", "01", "_DG_01", ["DG01", "DG_01"]);
+            if (id.Equals("TN_Body_Peng", StringComparison.OrdinalIgnoreCase)) return ("body", "01", "_Peng", ["Peng", "PENG", "PengSwift"]);
+            if (id.Equals("Wraith_Body_Ohmwrecker", StringComparison.OrdinalIgnoreCase)) return ("body", "01", "_Ohmwrecker", ["OhmWrecker"]);
+            if (id.Equals("TN_Head_TheSwiftLegend", StringComparison.OrdinalIgnoreCase)) return ("head", "01", "_TheSwiftLegend", ["Swift"]);
+            if (id.Equals("TW_Head_Marth88", StringComparison.OrdinalIgnoreCase)) return ("head", "01", "_Marth88", ["Marth88"]);
+            return null;
+        }
+        string Norm(string value) => value.Replace("_", "").ToLowerInvariant();
+        bool MatchesSlotPart(string part, string s, bool material)
+        {
+            if (part.Equals(s, StringComparison.OrdinalIgnoreCase)) return true;
+            if (!part.StartsWith(s, StringComparison.OrdinalIgnoreCase)) return false;
+            var remainder = part[s.Length..];
+            if (remainder.Length == 0) return true;
+            if (remainder[0] == '_' || char.IsUpper(remainder[0])) return true;
+            return material && remainder.Equals("s", StringComparison.OrdinalIgnoreCase);
+        }
+        bool MeshSlotMatches(string part, string s) => MatchesSlotPart(part, s, false)
+            || (s.Equals("head", StringComparison.OrdinalIgnoreCase) && part.Equals("HAcc", StringComparison.OrdinalIgnoreCase))
+            || (s.Equals("torso", StringComparison.OrdinalIgnoreCase) && part.Equals("TAcc", StringComparison.OrdinalIgnoreCase))
+            || (s.Equals("legs", StringComparison.OrdinalIgnoreCase) && part.Equals("LAcc", StringComparison.OrdinalIgnoreCase));
+        bool IsCharPath(string path) => path.Contains($"/{character.Code}/", StringComparison.OrdinalIgnoreCase);
+        bool IsBareVfMesh(string path, string name) => path.Contains("/Models/", StringComparison.OrdinalIgnoreCase)
+            && Regex.IsMatch(name, @"^[SK]0?\d{2,3}_V\d+_\d+(?:_[A-Za-z0-9]+)?_(?:Head|HAcc|Torso|TAcc|Legs|LAcc|Body|Weapon|W)$", RegexOptions.IgnoreCase);
+        var special = Special(item.Id);
+        var specialModelTokenOnly = item.Id.Equals("MT_Mask_DG_01", StringComparison.OrdinalIgnoreCase);
+        string slot, digits, variant;
+        string[]? specialTokens = null;
+        if (special != null)
+        {
+            slot = special.Value.Slot; digits = special.Value.Digits; variant = special.Value.Variant; specialTokens = special.Value.Tokens;
+        }
+        else
+        {
+            var m = Regex.Match(item.Id, @"^[^_]+_(head|torso|legs|weapon|body|outfit|mask|arms|w)_?(\d+)(.*)$", RegexOptions.IgnoreCase);
+            if (!m.Success) return new(item.Id,character.Code,character.Name,item.Category,item.IconPath,"fallback",[],[],[],[],false,$"{item.Id}\nNo 3D model in game files (icon only).");
+            slot = m.Groups[1].Value;
+            digits = m.Groups[2].Value;
+            variant = m.Groups[3].Value;
+        }
         var prefixes = character.Prefixes.Concat(Items.Where(i => i.CharacterCode == character.Code).Select(i => i.Id.Split('_')[0])).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var paths = provider.Files.Keys.Where(p => p.EndsWith(".uasset",StringComparison.OrdinalIgnoreCase) && (p.Contains($"/DBDCharacters/{character.Code}/",StringComparison.OrdinalIgnoreCase) || p.Contains($"/{character.Code}/",StringComparison.OrdinalIgnoreCase) || p.Contains("/Content/Characters/",StringComparison.OrdinalIgnoreCase))).ToArray();
         var slots = slot.ToLowerInvariant() switch
@@ -155,24 +194,53 @@ internal sealed class CatalogService : IDisposable
             "w" or "weapon" => new[] {"Weapon","W"},
             _ => new[] {slot}
         };
-        (List<string> meshes, List<string> materials) Find(IEnumerable<string> candidates, bool exact)
+        (List<string> meshes, List<string> materials) Find(IEnumerable<string> candidates, bool exact, bool numericSuffix = false)
         {
             var meshes = new List<string>(); var materials = new List<string>();
             foreach (var path in candidates)
             {
                 var name = Path.GetFileNameWithoutExtension(path);
-                bool mesh = name.StartsWith("SKM_",StringComparison.OrdinalIgnoreCase) || name.StartsWith("SM_",StringComparison.OrdinalIgnoreCase);
+                bool mesh = name.StartsWith("SKM_",StringComparison.OrdinalIgnoreCase) || name.StartsWith("SM_",StringComparison.OrdinalIgnoreCase) || IsBareVfMesh(path, name);
                 bool material = name.StartsWith("MI_",StringComparison.OrdinalIgnoreCase);
                 if (!mesh && !material) continue;
+                if (mesh && name.EndsWith("_REF", StringComparison.OrdinalIgnoreCase)) continue;
+                if (mesh && name.StartsWith("SM_", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(name, @"_V\d+_\d+_")
+                    && paths.Any(p => Path.GetFileNameWithoutExtension(p).Equals("SKM_" + name[3..], StringComparison.OrdinalIgnoreCase))) continue;
+                if (mesh && specialModelTokenOnly && !specialTokens!.Any(t => Norm(name).Contains(Norm(t)))) continue;
                 if (!prefixes.Any(p => Regex.IsMatch(name, @"(?:^|_)" + Regex.Escape(p) + @"(?=_|[A-Z])", RegexOptions.IgnoreCase))) continue;
-                bool match = slots.Any(s => {
+                bool match = false;
+                if (slots.Any(s => {
                     var n = Regex.Match(name, Regex.Escape(s) + @"(?:_?ACC)?[A-Za-z]?_?(\d+)(.*)$",RegexOptions.IgnoreCase);
                     if (!n.Success) return false;
                     var same = exact ? n.Groups[1].Value == digits : long.TryParse(n.Groups[1].Value,out var a) && long.TryParse(digits,out var b) && a == b;
                     if (!same) return false;
                     var suffix = n.Groups[2].Value;
-                    return mesh ? suffix.Length == 0 || Regex.IsMatch(suffix, @"^[A-Za-z]$") || suffix.Equals(variant,StringComparison.OrdinalIgnoreCase) : suffix.Equals(variant,StringComparison.OrdinalIgnoreCase) || (variant.Length > 0 && suffix.StartsWith(variant + "_",StringComparison.OrdinalIgnoreCase));
-                });
+                    if (mesh) return suffix.Length == 0 || Regex.IsMatch(suffix, @"^[A-Za-z]$") || suffix.Equals(variant,StringComparison.OrdinalIgnoreCase)
+                        || (numericSuffix && variant.Length == 0 && Regex.IsMatch(suffix, @"^_\d+$"))
+                        || specialTokens?.Any(t => Norm(suffix) == Norm(t)) == true;
+                    return suffix.Equals(variant,StringComparison.OrdinalIgnoreCase) || (variant.Length > 0 && suffix.StartsWith(variant + "_",StringComparison.OrdinalIgnoreCase))
+                        || specialTokens?.Any(t => Norm(suffix) == Norm(t) || Norm(suffix).StartsWith(Norm(t))) == true;
+                })) match = true;
+                if (!match && (mesh || material))
+                {
+                    var vf = Regex.Match(name, @"^(?:SKM_|SM_)?([A-Za-z0-9]+)(?:_V\d+)?_(\d+)(?:_([A-Za-z0-9]+))?_([A-Za-z][A-Za-z0-9]*)$", RegexOptions.IgnoreCase);
+                    if (mesh && vf.Success && long.TryParse(vf.Groups[2].Value, out var va) && long.TryParse(digits, out var vb) && va == vb
+                        && slots.Any(s => MeshSlotMatches(vf.Groups[4].Value, s))
+                        && (!vf.Groups[3].Success || (variant.Length > 0 && (Norm(vf.Groups[3].Value) == Norm(variant) || specialTokens?.Any(t => Norm(t) == Norm(vf.Groups[3].Value)) == true))))
+                        match = true;
+                    var vfm = Regex.Match(name, @"^MI_([A-Za-z0-9]+)_V\d+_(\d+)_(.+)$", RegexOptions.IgnoreCase);
+                    if (material && vfm.Success && long.TryParse(vfm.Groups[2].Value, out var ma) && long.TryParse(digits, out var mb) && ma == mb)
+                    {
+                        var tail = vfm.Groups[3].Value;
+                        var matVar = ""; var slotPart = tail;
+                        var tv = Regex.Match(tail, @"^((?:0[1-9]|CV\d+|P\d+))_(.+)$", RegexOptions.IgnoreCase);
+                        if (tv.Success) { matVar = tv.Groups[1].Value; slotPart = tv.Groups[2].Value; }
+                        var reqVar = variant.TrimStart('_');
+                        bool varOk = reqVar.Length == 0 ? matVar.Length == 0 : matVar.Equals(reqVar, StringComparison.OrdinalIgnoreCase);
+                        if (varOk && slots.Any(s => MatchesSlotPart(slotPart, s, true))) match = true;
+                    }
+                }
+                if (!match && mesh && specialTokens != null && IsCharPath(path) && specialTokens.Any(t => Norm(name).Contains(Norm(t)))) match = true;
                 if (match) (mesh ? meshes : materials).Add(path);
             }
             return (meshes,materials);
@@ -186,14 +254,45 @@ internal sealed class CatalogService : IDisposable
         {
             (meshes,materials) = Find(localPaths, false);
             if (meshes.Count == 0) (meshes,materials) = Find(paths, false);
+            if (meshes.Count == 0)
+            {
+                (meshes,materials) = Find(localPaths, false, true);
+                if (meshes.Count == 0) (meshes,materials) = Find(paths, false, true);
+            }
             matchMode = "fallback";
+            if (meshes.Count == 0 && localPaths.Length > 0)
+            {
+                var folderDigits = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var p in localPaths)
+                {
+                    var n = Path.GetFileNameWithoutExtension(p);
+                    bool meshAsset = n.StartsWith("SKM_", StringComparison.OrdinalIgnoreCase) || n.StartsWith("SM_", StringComparison.OrdinalIgnoreCase) || IsBareVfMesh(p, n);
+                    if (!meshAsset || n.EndsWith("_REF", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!prefixes.Any(pre => Regex.IsMatch(n, @"(?:^|_)" + Regex.Escape(pre) + @"(?=_|[A-Z])", RegexOptions.IgnoreCase))) continue;
+                    var dm = Regex.Match(n, @"_V\d+_(\d+)(?:_[A-Za-z0-9]+)?_(?:Head|HAcc|Torso|TAcc|Legs|LAcc|Body|Weapon|W)$", RegexOptions.IgnoreCase);
+                    if (dm.Success) folderDigits.Add(dm.Groups[1].Value);
+                }
+                if (folderDigits.Count == 1 && !folderDigits.Contains(digits))
+                {
+                    digits = folderDigits.Single();
+                    (meshes,materials) = Find(localPaths, true);
+                    if (meshes.Count == 0) (meshes,materials) = Find(localPaths, false);
+                }
+            }
         }
         bool baseHeadIncluded = false;
-        if ((slot.Equals("head",StringComparison.OrdinalIgnoreCase) || slot.Equals("outfit",StringComparison.OrdinalIgnoreCase)) && meshes.Any(path => Path.GetFileNameWithoutExtension(path).Contains("_Head", StringComparison.OrdinalIgnoreCase))
-            && !meshes.Any(path => Regex.IsMatch(Path.GetFileNameWithoutExtension(path), @"^SKM_.+_Head_?\d+", RegexOptions.IgnoreCase)))
+        if ((slot.Equals("head",StringComparison.OrdinalIgnoreCase) || slot.Equals("outfit",StringComparison.OrdinalIgnoreCase)) && meshes.Any(path => {
+                var n = Path.GetFileNameWithoutExtension(path);
+                return n.Contains("_Head", StringComparison.OrdinalIgnoreCase) || n.Contains("_HAcc", StringComparison.OrdinalIgnoreCase);
+            })
+            && !meshes.Any(path => {
+                var n = Path.GetFileNameWithoutExtension(path);
+                return Regex.IsMatch(n, @"^SKM_.+_Head_?\d+", RegexOptions.IgnoreCase) || Regex.IsMatch(n, @"^(?:SKM_)?[A-Za-z0-9]+(?:_V\d+)?_\d+(?:_[A-Za-z0-9]+)?_Head$", RegexOptions.IgnoreCase);
+            }))
         {
             var baseHeads = paths.Where(p => (p.Contains($"/DBDCharacters/{character.Code}/",StringComparison.OrdinalIgnoreCase) || p.Contains("/Content/Characters/",StringComparison.OrdinalIgnoreCase)) && prefixes.Any(prefix => Path.GetFileNameWithoutExtension(p).Equals($"SKM_{prefix}_Head00",StringComparison.OrdinalIgnoreCase) || Path.GetFileNameWithoutExtension(p).Equals($"SKM_{prefix}_Head000",StringComparison.OrdinalIgnoreCase))).ToList();
             if (baseHeads.Count == 0) baseHeads = paths.Where(p => p.Contains($"/DBDCharacters/{character.Code}/",StringComparison.OrdinalIgnoreCase) && p.Contains("/Heads/",StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(Path.GetFileNameWithoutExtension(p), @"^SKM_.+_Head00(?:0)?$",RegexOptions.IgnoreCase)).ToList();
+            if (baseHeads.Count == 0) baseHeads = paths.Where(p => p.Contains($"/DBDCharacters/{character.Code}/",StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(Path.GetFileNameWithoutExtension(p), @"^SKM_.+_V\d+_00[01]_Head$",RegexOptions.IgnoreCase)).ToList();
             foreach (var head in baseHeads) if (!meshes.Contains(head,StringComparer.OrdinalIgnoreCase)) meshes.Add(head);
             baseHeadIncluded = baseHeads.Count > 0;
         }
@@ -211,7 +310,31 @@ internal sealed class CatalogService : IDisposable
         }
         string? FindMaterial(string stem, bool baseHead, string meshPath)
         {
-            var names = new List<string> { stem + variant };
+            var names = new List<string>();
+            void AddName(string value) { if (!string.IsNullOrEmpty(value) && !names.Contains(value, StringComparer.OrdinalIgnoreCase)) names.Add(value); }
+            var vfBase = baseHead ? Regex.Match(stem, @"^(MI_.+?_V\d+)_(000|001)_(.+)$", RegexOptions.IgnoreCase) : Match.Empty;
+            if (vfBase.Success)
+            {
+                var root = vfBase.Groups[1].Value;
+                var baseNumber = vfBase.Groups[2].Value;
+                var tail = vfBase.Groups[3].Value;
+                AddName(root + "_" + digits + variant + "_" + tail);
+                AddName(root + "_" + baseNumber + "_" + digits + variant + "_" + tail);
+                if (long.TryParse(digits, out var number))
+                    foreach (var width in new[] { 2, 3 })
+                    {
+                        var formatted = number.ToString("D" + width);
+                        AddName(root + "_" + formatted + variant + "_" + tail);
+                        AddName(root + "_" + baseNumber + "_" + formatted + variant + "_" + tail);
+                    }
+                if (variant.Length > 0)
+                {
+                    AddName(root + "_" + baseNumber + "_" + digits + "_" + tail);
+                    if (long.TryParse(digits, out var outfitNumber))
+                        foreach (var width in new[] { 2, 3 })
+                            AddName(root + "_" + baseNumber + "_" + outfitNumber.ToString("D" + width) + "_" + tail);
+                }
+            }
             if (baseHead && Regex.IsMatch(stem, @"0{2,3}$"))
             {
                 var root = Regex.Replace(stem, @"0{2,3}$", "");
@@ -223,6 +346,22 @@ internal sealed class CatalogService : IDisposable
                         if (!names.Contains(name, StringComparer.OrdinalIgnoreCase)) names.Add(name);
                     }
             }
+            else AddName(stem + variant);
+            var vfStem = Regex.Match(stem, @"^(MI_.+?_V\d+_\d+)_(.+)$", RegexOptions.IgnoreCase);
+            if (vfStem.Success && variant.Length > 0)
+            {
+                var tail = vfStem.Groups[2].Value;
+                var tv = Regex.Match(tail, @"^((?:0[1-9]|CV\d+|P\d+))_(.+)$", RegexOptions.IgnoreCase);
+                var slotTail = tv.Success ? tv.Groups[2].Value : tail;
+                AddName(vfStem.Groups[1].Value + "_" + variant.TrimStart('_') + "_" + slotTail);
+            }
+            if (specialTokens != null)
+                foreach (var token in specialTokens)
+                {
+                    AddName(stem + "_" + token);
+                    var trailing = Regex.Match(stem, @"^(.*?)(\d+)$");
+                    if (trailing.Success) AddName(trailing.Groups[1].Value + token + trailing.Groups[2].Value);
+                }
             foreach (var name in names)
             {
                 var matches = paths.Where(p => {
@@ -267,17 +406,32 @@ internal sealed class CatalogService : IDisposable
                         var defaultName = Path.GetFileNameWithoutExtension(defaultPath);
                         var shared = defaultPath.Contains("/Content/Characters/Campers/CommonAcc/", StringComparison.OrdinalIgnoreCase) || defaultPath.Contains("/SharedAssets/", StringComparison.OrdinalIgnoreCase) || Regex.IsMatch(defaultName, @"^MI_(?:S?Lashes|.*Eyelashes)", RegexOptions.IgnoreCase);
                         var stem = Regex.Replace(defaultName, @"(?:_TAA\d*|_Inst|_D)+$", "", RegexOptions.IgnoreCase);
-                        var isBaseHead = Regex.IsMatch(Path.GetFileNameWithoutExtension(meshPath), @"^SKM_.*_Head0{2,3}$", RegexOptions.IgnoreCase);
+                        var meshName = Path.GetFileNameWithoutExtension(meshPath);
+                        var isVfBaseHead = Regex.IsMatch(meshName, @"^(?:SKM_)?.*_V\d+_00[01]_Head$", RegexOptions.IgnoreCase);
+                        var isBaseHead = isVfBaseHead || Regex.IsMatch(meshName, @"^(?:SKM_)?.*_Head0{2,3}$", RegexOptions.IgnoreCase);
                         string? replacement = null;
                         if (!shared && variant.Length > 0)
                         {
-                            replacement = FindMaterial(stem, false, meshPath);
-                            // Only a separate base head may inherit the selected head number. Torso00 can be skin.
-                            if (replacement == null && isBaseHead && Regex.IsMatch(stem, @"0{2,3}$")) replacement = FindMaterial(stem, true, meshPath);
-                            if (replacement == null) missing.Add($"{item.Id}: no {variant} material for {defaultName} on {Path.GetFileNameWithoutExtension(meshPath)}");
+                            var vfDefault = Regex.Match(defaultName, @"^MI_.+?_V\d+_\d+_((?:0[1-9]|CV\d+|P\d+))_(.+)$", RegexOptions.IgnoreCase);
+                            bool alreadyVariant = stem.EndsWith(variant, StringComparison.OrdinalIgnoreCase)
+                                || (vfDefault.Success && vfDefault.Groups[1].Value.Equals(variant.TrimStart('_'), StringComparison.OrdinalIgnoreCase))
+                                || specialTokens?.Any(t => Norm(defaultName).Contains(Norm(t))) == true;
+                            if (alreadyVariant)
+                            {
+                                if (!materials.Contains(defaultPath, StringComparer.OrdinalIgnoreCase)) materials.Add(defaultPath);
+                            }
+                            else
+                            {
+                                if (isVfBaseHead) replacement = FindMaterial(stem, true, meshPath);
+                                if (replacement == null) replacement = FindMaterial(stem, false, meshPath);
+                                // Only a separate base head may inherit the selected head number. Torso00 can be skin.
+                                if (replacement == null && isBaseHead) replacement = FindMaterial(stem, true, meshPath);
+                                if (replacement == null) missing.Add($"{item.Id}: no {variant} material for {defaultName} on {Path.GetFileNameWithoutExtension(meshPath)}");
+                            }
                         }
-                        else if (!shared && variant.Length == 0 && isBaseHead && Regex.IsMatch(stem, @"0{2,3}$")) replacement = FindMaterial(stem, true, meshPath);
+                        else if (!shared && variant.Length == 0 && isBaseHead) replacement = FindMaterial(stem, true, meshPath);
                         if (replacement != null && !materials.Contains(replacement, StringComparer.OrdinalIgnoreCase)) materials.Add(replacement);
+                        else if (replacement == null && !shared && variant.Length == 0 && !materials.Contains(defaultPath, StringComparer.OrdinalIgnoreCase)) materials.Add(defaultPath);
                         overrides.Add(new(meshPath, exportedSlotIndex, slotName, defaultPath, replacement));
                     }
                     if (slotIndex == 0) missing.Add($"{item.Id}: no material slots on {Path.GetFileNameWithoutExtension(meshPath)}");
@@ -286,7 +440,7 @@ internal sealed class CatalogService : IDisposable
             }
         }
         meshes.Sort(StringComparer.OrdinalIgnoreCase); materials.Sort(StringComparer.OrdinalIgnoreCase);
-        var text = item.Id + "\n" + string.Join("\n",meshes.Concat(materials));
+        var text = meshes.Count == 0 ? $"{item.Id}\nNo 3D model in game files (icon only)." : item.Id + "\n" + string.Join("\n",meshes.Concat(materials));
         return new(item.Id,character.Code,character.Name,item.Category,item.IconPath,matchMode,meshes,materials,overrides,missing,baseHeadIncluded,text);
     }
     public void Dispose() => provider.Dispose();

@@ -102,11 +102,13 @@ def build_material(path, index, cache, issues):
             issues.append(f"Cannot load texture {texture}: {ex}")
             return None
 
-    # Hair library materials can label a grayscale height map as diffuse.
+    # Hair library materials use ID RootTip Mask for alpha; their diffuse may be a plain color map.
     diffuse = texture_path(textures.get("pm_diffuse") or textures.get("diffuse")) or ""
-    hair = "id roottip mask" in textures and re.search(r"hei(?:ght|gth)", diffuse, re.I)
+    hair = "id roottip mask" in textures
     if hair:
-        color = image_node(("Color :: Root Hair Color", "Color :: Tip Hair Color"), False, 500)
+        color = image_node(("Color :: Root Hair Color", "Color :: Tip Hair Color", "Color :: Hair Color"), False, 500)
+        if not color and not re.search(r"hei(?:ght|gth)", diffuse, re.I):
+            color = image_node(("PM_Diffuse", "Diffuse", "BaseColor", "Albedo"), False, 500)
         if textures.get("color :: root hair color") != textures.get("color :: tip hair color"):
             issues.append(f"{name}: hair gradient approximated with one color")
     else:
@@ -278,8 +280,11 @@ class IMPORT_OT_dbd_manifest(bpy.types.Operator, ImportHelper):
             else:
                 issues.append(f"Mesh not found or ambiguous: {value}")
         # Older exports added Head00 even when the outfit supplied a complete head.
-        if any(re.search(r"_Head_?0*[1-9]\d*[A-Z]?$", p.stem, re.I) for p in psks):
+        if any(re.search(r"(?:_Head_?0*[1-9]\d*[A-Z]?$|_0*[1-9]\d*_Head$)", p.stem, re.I) for p in psks):
             psks = [p for p in psks if not re.search(r"_Head0{2,3}$", p.stem, re.I)]
+        # Version-first base heads (_V01_001_Head) are only redundant next to another named full head.
+        if any((m := re.search(r"_V\d+_(\d+)(?:_[A-Za-z0-9]+)?_Head$", p.stem, re.I)) and int(m.group(1)) > 1 for p in psks):
+            psks = [p for p in psks if not re.search(r"_V\d+_00[01]_Head$", p.stem, re.I)]
         if not psks:
             issues.append(f"No meshes for {root.name}")
             return 0, 0
