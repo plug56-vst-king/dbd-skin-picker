@@ -1,9 +1,9 @@
 bl_info = {
     "name": "SKI Skin import Manifest",
     "author": "OpenBot",
-    "version": (1, 0, 0),
+    "version": (1, 0, 1),
     "blender": (4, 2, 0),
-    "location": "File > Import; View3D > Sidebar > DBD",
+    "location": "File > Import; View3D > Sidebar > SKI",
     "category": "Import-Export",
 }
 
@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 
 import bpy
+from mathutils import Vector
 from bpy.props import StringProperty
 from bpy_extras.io_utils import ImportHelper
 
@@ -32,9 +33,6 @@ class FileIndex:
         if not value:
             return None
         value = str(value).replace("\\", "/")
-        candidate = Path(value)
-        if candidate.is_file():
-            return candidate.resolve()
         key = value.lstrip("/").lower()
         if key in self.paths:
             return self.paths[key]
@@ -69,11 +67,7 @@ def build_material(path, index, cache, issues):
     with path.open(encoding="utf-8-sig") as file:
         data = json.load(file)
     name = path.stem
-    material = bpy.data.materials.get(name)
-    if material and material.get("dbd_json_path") != key and material.get("dbd_json_path") is not None:
-        material = None
-    if material is None:
-        material = bpy.data.materials.new(name)
+    material = bpy.data.materials.new(name)
     material["dbd_json_path"] = key
     material.use_nodes = True
     nodes = material.node_tree.nodes
@@ -157,12 +151,36 @@ def build_material(path, index, cache, issues):
     return material
 
 
+def x_bounds(collection):
+    xs = [(obj.matrix_world @ Vector(corner)).x for obj in collection.objects
+          if obj.type == "MESH" for corner in obj.bound_box]
+    return (min(xs), max(xs)) if xs else None
+
+
+def place_beside_imports(context, collection):
+    context.view_layer.update()
+    bounds = x_bounds(collection)
+    if not bounds:
+        return
+    left, right = bounds
+    for other in context.scene.collection.children:
+        if other == collection or not other.name.startswith("DBD_"):
+            continue
+        previous = x_bounds(other)
+        if previous:
+            left = max(left, previous[1] + (right - bounds[0]) * 0.1)
+    for obj in collection.objects:
+        if not obj.parent:
+            obj.location.x += left - bounds[0]
+    context.view_layer.update()
+
+
 class IMPORT_OT_dbd_manifest(bpy.types.Operator, ImportHelper):
     bl_idname = "import_scene.dbd_manifest"
     bl_label = "SKI Skin import Manifest"
     bl_options = {"REGISTER", "UNDO"}
     filename_ext = ".json"
-    filter_glob: StringProperty(default="*.json", options={"HIDDEN"})
+    filter_glob: StringProperty(default="*.manifest.json;manifest.json", options={"HIDDEN"})
 
     def execute(self, context):
         try:
@@ -175,100 +193,127 @@ class IMPORT_OT_dbd_manifest(bpy.types.Operator, ImportHelper):
             with manifest_path.open(encoding="utf-8-sig") as file:
                 manifest = json.load(file)
             root = manifest_path.parent
-            index = FileIndex(root)
-            entries = [entry for item in manifest.get("selectedItems", []) for entry in item.get("materialOverrides", [])]
-            requested = [entry.get("pskFile") for entry in entries if entry.get("pskFile")]
-            requested += (manifest.get("exportedFiles") or {}).get("psk", [])
-            psks = []
-            issues = []
-            for value in requested:
-                path = index.find(value)
-                if path and path.suffix.lower() in {".psk", ".pskx"}:
-                    if path not in psks:
-                        psks.append(path)
-                else:
-                    issues.append(f"Mesh not found or ambiguous: {value}")
-            if not psks:
-                self.report({"ERROR"}, "No exported PSK files found in manifest")
-                return {"CANCELLED"}
-            characters = manifest.get("character") or []
+            characters = manifest.get("character") or [{}]
             if isinstance(characters, dict):
                 characters = [characters]
-            char = characters[0] if characters else {}
-            name = "DBD_" + "_".join(str(v) for v in (char.get("code"), char.get("name")) if v) if char else "DBD_" + root.name
-            collection = bpy.data.collections.new(name)
-            context.scene.collection.children.link(collection)
-            layer_collection = context.view_layer.layer_collection.children.get(collection.name)
-            if layer_collection:
-                context.view_layer.active_layer_collection = layer_collection
-            imported = {}
-            for path in psks:
-                before = set(bpy.data.objects)
-                result = bpy.ops.import_scene.psk(filepath=str(path))
-                if "FINISHED" not in result:
-                    issues.append(f"PSK import failed: {path}")
-                    continue
-                new_objects = set(bpy.data.objects) - before
-                for obj in new_objects:
-                    if collection not in obj.users_collection:
-                        collection.objects.link(obj)
-                    for previous in list(obj.users_collection):
-                        if previous != collection:
-                            previous.objects.unlink(obj)
-                imported[str(path.resolve()).lower()] = [obj for obj in new_objects if obj.type == "MESH"]
-            cache = {}
-            applied = 0
-            original = {obj: [re.sub(r"\.\d+$", "", m.name).lower() if m else "" for m in obj.data.materials] for meshes in imported.values() for obj in meshes}
-            assigned = {obj: set() for obj in original}
-            candidates = {obj: [] for obj in original}
-            for entry in entries:
-                path = index.find(entry.get("pskFile"))
-                if not path:
-                    continue
-                material_path = index.find(entry.get("overrideMaterialJson"))
-                if not material_path and not entry.get("overrideMaterial"):
-                    default = entry.get("defaultMaterial") or ""
-                    material_path = index.find(re.sub(r"\.uasset$", ".json", default, flags=re.I))
-                if not material_path:
-                    if entry.get("overrideMaterial"):
-                        issues.append(f"Material JSON missing: {entry.get('overrideMaterial')}")
-                    continue
-                material = build_material(material_path, index, cache, issues)
-                default_name = Path((entry.get("defaultMaterial") or "").replace("\\", "/")).stem.lower()
-                expected = {default_name, (entry.get("slotName") or "").lower()} - {""}
-                for obj in imported.get(str(path.resolve()).lower(), []):
-                    slots = obj.data.materials
-                    slot = entry.get("slotIndex")
-                    names = original[obj]
-                    candidates[obj].append((expected, material))
-                    if isinstance(slot, int) and 0 <= slot < len(slots) and (not expected or names[slot] in expected or not names[slot]):
-                        matches = [slot]
-                    else:
-                        matches = [i for i, name in enumerate(names) if i not in assigned[obj] and name in expected]
-                    for i in matches:
-                        slots[i] = material
-                        assigned[obj].add(i)
-                        applied += 1
-            for obj, names in original.items():
-                for i, name in enumerate(names):
-                    if i in assigned[obj] or not name:
+            entries = [entry for item in manifest.get("selectedItems", []) for entry in item.get("materialOverrides", [])]
+            files = (manifest.get("exportedFiles") or {}).get("psk", [])
+            issues = []
+            count = applied = 0
+            for char in characters:
+                folder, slots, paths = root, entries, files
+                if len(characters) > 1:
+                    # Legacy batches store one directory per character under a shared manifest.
+                    prefix = str(char["code"]).lower() + "_"
+                    folders = [p for p in root.iterdir() if p.is_dir() and p.name.lower().startswith(prefix)]
+                    if len(folders) != 1:
+                        issues.append(f"Missing or ambiguous folder for {char['code']}")
                         continue
-                    match = next((material for expected, material in candidates[obj] if name in expected), None)
-                    if match is not None:
-                        obj.data.materials[i] = match
-                        assigned[obj].add(i)
-                        applied += 1
-            count = sum(len(meshes) for meshes in imported.values())
+                    folder = folders[0]
+                    def belongs(value):
+                        return folder.name.lower() in str(value).replace("\\", "/").lower().split("/")
+                    slots = [entry for entry in entries if belongs(entry.get("pskFile"))]
+                    paths = [path for path in files if belongs(path)]
+                meshes, assigned = self.import_character(context, folder, char, slots, paths, issues)
+                count += meshes
+                applied += assigned
             warning_count = len(manifest.get("warnings") or [])
             for issue in issues:
                 print("DBD importer warning:", issue)
+            if not count:
+                self.report({"ERROR"}, "No exported PSK files found. Check the manifest and character folders.")
+                return {"CANCELLED"}
             if issues:
                 self.report({"WARNING"}, f"{len(issues)} import issue(s); see console")
             self.report({"INFO"}, f"Imported {count} meshes, assigned {applied} slots, manifest warnings: {warning_count}")
-            return {"FINISHED"} if count else {"CANCELLED"}
+            return {"FINISHED"}
         except (OSError, ValueError, TypeError, RuntimeError, KeyError) as ex:
             self.report({"ERROR"}, f"DBD import failed: {ex}")
             return {"CANCELLED"}
+
+    def import_character(self, context, root, char, entries, files, issues):
+        index = FileIndex(root)
+        requested = [entry["pskFile"] for entry in entries if entry.get("pskFile")] + files
+        psks = []
+        for value in requested:
+            path = index.find(value)
+            if path and path.suffix.lower() in {".psk", ".pskx"}:
+                if path not in psks:
+                    psks.append(path)
+            else:
+                issues.append(f"Mesh not found or ambiguous: {value}")
+        # Older exports added Head00 even when the outfit supplied a complete head.
+        if any(re.search(r"_Head_?0*[1-9]\d*[A-Z]?$", p.stem, re.I) for p in psks):
+            psks = [p for p in psks if not re.search(r"_Head0{2,3}$", p.stem, re.I)]
+        if not psks:
+            issues.append(f"No meshes for {root.name}")
+            return 0, 0
+        name = "DBD_" + "_".join(str(v) for v in (char.get("code"), char.get("name")) if v) if char else "DBD_" + root.name
+        collection = bpy.data.collections.new(name)
+        context.scene.collection.children.link(collection)
+        layer_collection = context.view_layer.layer_collection.children.get(collection.name)
+        if layer_collection:
+            context.view_layer.active_layer_collection = layer_collection
+        imported = {}
+        for path in psks:
+            before = set(bpy.data.objects)
+            result = bpy.ops.import_scene.psk(filepath=str(path))
+            if "FINISHED" not in result:
+                issues.append(f"PSK import failed: {path}")
+                continue
+            new_objects = set(bpy.data.objects) - before
+            for obj in new_objects:
+                if collection not in obj.users_collection:
+                    collection.objects.link(obj)
+                for previous in list(obj.users_collection):
+                    if previous != collection:
+                        previous.objects.unlink(obj)
+            imported[str(path.resolve()).lower()] = [obj for obj in new_objects if obj.type == "MESH"]
+        cache = {}
+        applied = 0
+        original = {obj: [re.sub(r"\.\d+$", "", m.name).lower() if m else "" for m in obj.data.materials] for meshes in imported.values() for obj in meshes}
+        assigned = {obj: set() for obj in original}
+        candidates = {obj: [] for obj in original}
+        for entry in entries:
+            path = index.find(entry.get("pskFile"))
+            if not path:
+                continue
+            material_path = index.find(entry.get("overrideMaterialJson"))
+            if not material_path and not entry.get("overrideMaterial"):
+                default = entry.get("defaultMaterial") or ""
+                material_path = index.find(re.sub(r"\.uasset$", ".json", default, flags=re.I))
+            if not material_path:
+                if entry.get("overrideMaterial"):
+                    issues.append(f"Material JSON missing: {entry.get('overrideMaterial')}")
+                continue
+            material = build_material(material_path, index, cache, issues)
+            default_name = Path((entry.get("defaultMaterial") or "").replace("\\", "/")).stem.lower()
+            expected = {default_name, (entry.get("slotName") or "").lower()} - {""}
+            for obj in imported.get(str(path.resolve()).lower(), []):
+                slots = obj.data.materials
+                slot = entry.get("slotIndex")
+                names = original[obj]
+                candidates[obj].append((expected, material))
+                if isinstance(slot, int) and 0 <= slot < len(slots) and (not expected or names[slot] in expected or not names[slot]):
+                    matches = [slot]
+                else:
+                    matches = [i for i, name in enumerate(names) if i not in assigned[obj] and name in expected]
+                for i in matches:
+                    slots[i] = material
+                    assigned[obj].add(i)
+                    applied += 1
+        for obj, names in original.items():
+            for i, name in enumerate(names):
+                if i in assigned[obj] or not name:
+                    continue
+                match = next((material for expected, material in candidates[obj] if name in expected), None)
+                if match is not None:
+                    obj.data.materials[i] = match
+                    assigned[obj].add(i)
+                    applied += 1
+        count = sum(len(meshes) for meshes in imported.values())
+        place_beside_imports(context, collection)
+        return count, applied
 
 
 class VIEW3D_PT_dbd_manifest(bpy.types.Panel):
@@ -276,7 +321,7 @@ class VIEW3D_PT_dbd_manifest(bpy.types.Panel):
     bl_idname = "VIEW3D_PT_dbd_manifest"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
-    bl_category = "DBD"
+    bl_category = "SKI"
 
     def draw(self, context):
         self.layout.operator(IMPORT_OT_dbd_manifest.bl_idname, text="Import Skin Manifest (.json)")

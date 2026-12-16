@@ -121,7 +121,7 @@ internal sealed class CatalogService : IDisposable
             if (character == null) continue;
             var match = Regex.Match(id, @"(?:^|_)(head|torso|legs|body|weapon|outfit|mask|arms|w(?=\d))(?=\d|_|$)", RegexOptions.IgnoreCase);
             if (!match.Success) continue;
-            var category = match.Groups[1].Value.ToLowerInvariant() switch { "head" => "Head", "torso" => "Torso", "legs" => "Legs", "body" => "Body", "weapon" or "w" => "Weapon", "outfit" => "Outfit", _ => "Other" };
+            var category = match.Groups[1].Value.ToLowerInvariant() switch { "head" or "mask" => "Head", "torso" => "Torso", "legs" => "Legs", "body" => "Body", "weapon" or "w" => "Weapon", "outfit" => "Outfit", _ => "Other" };
             var skin = new Skin(id, character.Code, category, path);
             var key = character.Code + ":" + id;
             if (!dict.TryGetValue(key, out var old) || (rel.Contains('/') && !old.IconPath[(old.IconPath.IndexOf(IconRoot, StringComparison.OrdinalIgnoreCase) + IconRoot.Length)..].Contains('/'))) dict[key] = skin;
@@ -144,7 +144,13 @@ internal sealed class CatalogService : IDisposable
         var variant = m.Groups[3].Value;
         var prefixes = character.Prefixes.Concat(Items.Where(i => i.CharacterCode == character.Code).Select(i => i.Id.Split('_')[0])).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var paths = provider.Files.Keys.Where(p => p.EndsWith(".uasset",StringComparison.OrdinalIgnoreCase) && (p.Contains($"/DBDCharacters/{character.Code}/",StringComparison.OrdinalIgnoreCase) || p.Contains($"/{character.Code}/",StringComparison.OrdinalIgnoreCase) || p.Contains("/Content/Characters/",StringComparison.OrdinalIgnoreCase))).ToArray();
-        var slots = slot.Equals("outfit",StringComparison.OrdinalIgnoreCase) ? new[] {"Head","Torso","Legs"} : slot.Equals("w",StringComparison.OrdinalIgnoreCase) || slot.Equals("weapon",StringComparison.OrdinalIgnoreCase) ? new[] {"Weapon", "W"} : new[] {slot};
+        var slots = slot.ToLowerInvariant() switch
+        {
+            "outfit" when character.Role == "Killer" => new[] {"Head","Mask","Body","Torso","Legs","Weapon","W"},
+            "outfit" => new[] {"Head","Torso","Legs"},
+            "w" or "weapon" => new[] {"Weapon","W"},
+            _ => new[] {slot}
+        };
         (List<string> meshes, List<string> materials) Find(IEnumerable<string> candidates, bool exact)
         {
             var meshes = new List<string>(); var materials = new List<string>();
@@ -179,7 +185,8 @@ internal sealed class CatalogService : IDisposable
             matchMode = "fallback";
         }
         bool baseHeadIncluded = false;
-        if ((slot.Equals("head",StringComparison.OrdinalIgnoreCase) || slot.Equals("outfit",StringComparison.OrdinalIgnoreCase)) && meshes.Count > 0)
+        if ((slot.Equals("head",StringComparison.OrdinalIgnoreCase) || slot.Equals("outfit",StringComparison.OrdinalIgnoreCase)) && meshes.Any(path => Path.GetFileNameWithoutExtension(path).Contains("_Head", StringComparison.OrdinalIgnoreCase))
+            && !meshes.Any(path => Regex.IsMatch(Path.GetFileNameWithoutExtension(path), @"^SKM_.+_Head_?\d+", RegexOptions.IgnoreCase)))
         {
             var baseHeads = paths.Where(p => (p.Contains($"/DBDCharacters/{character.Code}/",StringComparison.OrdinalIgnoreCase) || p.Contains("/Content/Characters/",StringComparison.OrdinalIgnoreCase)) && prefixes.Any(prefix => Path.GetFileNameWithoutExtension(p).Equals($"SKM_{prefix}_Head00",StringComparison.OrdinalIgnoreCase) || Path.GetFileNameWithoutExtension(p).Equals($"SKM_{prefix}_Head000",StringComparison.OrdinalIgnoreCase))).ToList();
             if (baseHeads.Count == 0) baseHeads = paths.Where(p => p.Contains($"/DBDCharacters/{character.Code}/",StringComparison.OrdinalIgnoreCase) && p.Contains("/Heads/",StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(Path.GetFileNameWithoutExtension(p), @"^SKM_.+_Head00(?:0)?$",RegexOptions.IgnoreCase)).ToList();

@@ -2,7 +2,9 @@
 
 Pick a Dead by Daylight skin → Export files → Open in Blender
 
-**[⬇ Download for Windows 64-bit (.zip)](https://github.com/plug56-vst-king/dbd-skin-picker/releases/download/v1.3.0/dbd-skin-picker-v1.3.0-win-x64.zip)** · [Jump to Blender](#5-blender) · [ภาษาไทย](#ภาษาไทย)
+**[⬇ Download for Windows 64-bit (v1.3.0 ZIP)](https://github.com/plug56-vst-king/dbd-skin-picker/releases/download/v1.3.0/dbd-skin-picker-v1.3.0-win-x64.zip)** · [Jump to Blender](#5-blender) · [ภาษาไทย](#ภาษาไทย)
+
+[Updated Blender add-on](blender-addon/dbd_skin_importer.py) → **SKI** tab. The v1.3.0 ZIP and screenshot show **DBD**. Build from source for separate exports.
 
 ### 1. Start the app
 
@@ -16,7 +18,7 @@ Search by name or code. Try `S41` → Click **Sable Ward**.
 
 ### 3. Pick your skins
 
-Pick one each for **Head → Torso → Legs** → Click **Next: review files** at the bottom right.
+Pick a full outfit or **Head → Torso → Legs** → Click **Next: review files** at the bottom right.
 
 ![Check marks show selected categories. Click a skin again to deselect it.](docs/images/skins.png)
 
@@ -24,22 +26,22 @@ Pick one each for **Head → Torso → Legs** → Click **Next: review files** a
 
 Leave **Output folder** blank → Check **PNG + JSON** → **Export files** → **Open folder**.
 
-Find the file ending in `.manifest.json`. You’ll use it in Blender.
+On `main`, open each character’s folder for its `.manifest.json`. The SKI add-on also imports older combined files side by side.
 
 ![The Manifest line below the export button shows the filename](docs/images/export.png)
 
 ### 5. Blender
 
 <details>
-<summary>Missing the DBD tab? Install the add-ons</summary>
+<summary>Missing the SKI tab? Install the add-ons</summary>
 
 1. In Blender 4.2 or newer, install and enable `blender3d_import_psk_psa` first.
 2. **Edit → Preferences → Add-ons → ▾ → Install from Disk…**
-3. Select `blender-addon/dbd_skin_importer.py` from the unzipped folder → Enable **SKI Skin import Manifest**.
+3. Select `blender-addon/dbd_skin_importer.py` from the link above → Enable **SKI Skin import Manifest**.
 
 </details>
 
-Hover over the 3D Viewport → Press **N** → **DBD** on the right → **Import Skin Manifest (.json)**.
+Hover over the 3D Viewport → Press **N** → **SKI** on the right → **Import Skin Manifest (.json)**.
 
 Select the `.manifest.json` file → Press **Z → Material Preview** to see the colours.
 
@@ -60,7 +62,9 @@ Select the `.manifest.json` file → Press **Z → Material Preview** to see the
 
 เลือกสกิน Dead by Daylight → แตกไฟล์ → เปิดใน Blender
 
-**[⬇ ดาวน์โหลด Windows 64-bit (.zip)](https://github.com/plug56-vst-king/dbd-skin-picker/releases/download/v1.3.0/dbd-skin-picker-v1.3.0-win-x64.zip)** · [ไปที่ Blender](#5-blender-1) · [English](#dbd-skin-picker)
+**[⬇ ดาวน์โหลด Windows 64-bit (v1.3.0 ZIP)](https://github.com/plug56-vst-king/dbd-skin-picker/releases/download/v1.3.0/dbd-skin-picker-v1.3.0-win-x64.zip)** · [ไปที่ Blender](#5-blender-1) · [English](#dbd-skin-picker)
+
+[Addon ล่าสุด](blender-addon/dbd_skin_importer.py) → แท็บ **SKI** ส่วน ZIP v1.3.0 และภาพยังใช้ **DBD** ถ้าต้องการส่งออกแยกตัว ให้บิลด์จากซอร์ส
 
 ### 1. เปิดแอป
 
@@ -74,7 +78,7 @@ Select the `.manifest.json` file → Press **Z → Material Preview** to see the
 
 ### 3. เลือกสกิน
 
-เลือก **หัว → ลำตัว → ขา** อย่างละชิ้น → กด **ถัดไป: ตรวจสอบไฟล์** ขวาล่าง
+เลือกชุดเต็ม หรือ **หัว → ลำตัว → ขา** → กด **ถัดไป: ตรวจสอบไฟล์** ขวาล่าง
 
 ![หมวดที่เลือกแล้วมีเครื่องหมายถูก กดรูปเดิมซ้ำเพื่อยกเลิก](docs/images/skins.png)
 
@@ -82,22 +86,22 @@ Select the `.manifest.json` file → Press **Z → Material Preview** to see the
 
 เว้นช่องปลายทางว่าง → ติ๊ก **PNG + JSON** → กด **แตกไฟล์ลงโฟลเดอร์** → **เปิดโฟลเดอร์**
 
-จำชื่อไฟล์ท้าย `.manifest.json` ไว้ใช้ใน Blender
+รุ่น `main` แยกไฟล์ `.manifest.json` ตามตัวละคร ส่วนไฟล์รวมเก่า เปิดด้วย SKI ได้ ตัวละครจะยืนข้างกัน
 
 ![ดูชื่อไฟล์ที่บรรทัด Manifest ใต้ปุ่มแตกไฟล์](docs/images/export.png)
 
 ### 5. Blender
 
 <details>
-<summary>ยังไม่มีแท็บ DBD? กดดูวิธีติดตั้ง</summary>
+<summary>ยังไม่มีแท็บ SKI? กดดูวิธีติดตั้ง</summary>
 
 1. ใช้ Blender 4.2 ขึ้นไป → ติดตั้งและเปิด `blender3d_import_psk_psa` ก่อน
 2. **Edit → Preferences → Add-ons → ▾ → Install from Disk…**
-3. เลือก `blender-addon/dbd_skin_importer.py` จาก ZIP → เปิด **SKI Skin import Manifest**
+3. เลือก `blender-addon/dbd_skin_importer.py` จากลิงก์ด้านบน → เปิด **SKI Skin import Manifest**
 
 </details>
 
-ชี้เมาส์ในช่อง 3D → กด **N** → แท็บ **DBD** ด้านขวา → **Import Skin Manifest (.json)**
+ชี้เมาส์ในช่อง 3D → กด **N** → แท็บ **SKI** ด้านขวา → **Import Skin Manifest (.json)**
 
 เลือกไฟล์ `.manifest.json` → กด **Z → Material Preview** เพื่อดูสี
 
@@ -142,13 +146,13 @@ dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=
 
 ## Limitations and license
 
-Matching uses asset names; inspect warnings and output, especially recolours. Some older skins use A/B material names that do not match mesh slots and may need manual work. Different multi-item selections with the same character and item count have the same manifest name, and re-exporting the same name or assets into one folder can overwrite previous files: use separate folders to preserve them.
+Matching uses asset names; inspect warnings and output, especially recolours. Some older skins use A/B material names that do not match mesh slots and may need manual work. On `main`, exporting to a nonempty folder creates a new subfolder. With v1.3.0, choose a fresh folder to avoid overwriting files.
 
 [MIT License](LICENSE). Neither the repository nor release contains AES keys, `.usmap` mappings or game assets. Use only game data you are entitled to access. This independent project is not affiliated with Behaviour Interactive.
 
 ### ข้อจำกัดและสิทธิ์
 
-การจับคู่ใช้ชื่อไฟล์ ควรตรวจ warnings และผลสกัด โดยเฉพาะสกินเปลี่ยนสี สกินเก่าบางชุดมีชื่อวัสดุ A/B ไม่ตรง slot อาจต้องแก้เอง การส่งออกหลายรายการที่มีตัวละครและจำนวนชิ้นเท่ากันจะใช้ชื่อ manifest ซ้ำ และการส่งออกชื่อหรือ asset ซ้ำลงโฟลเดอร์เดิมอาจทับไฟล์เก่า หากต้องเก็บแยกให้ใช้คนละโฟลเดอร์
+การจับคู่ใช้ชื่อไฟล์ ควรตรวจ warnings และผลสกัด โดยเฉพาะสกินเปลี่ยนสี สกินเก่าบางชุดมีชื่อวัสดุ A/B ไม่ตรง slot อาจต้องแก้เอง รุ่น `main` สร้างโฟลเดอร์ย่อยใหม่เมื่อปลายทางมีไฟล์อยู่แล้ว ส่วน v1.3.0 ให้เลือกโฟลเดอร์ว่างเพื่อกันไฟล์ทับ
 
 เผยแพร่ภายใต้ [MIT License](LICENSE) ไม่มี AES key, `.usmap` หรือไฟล์เกมใน repo และ release โปรดใช้เฉพาะข้อมูลเกมที่มีสิทธิ์ใช้งาน โปรเจกต์นี้เป็นอิสระและไม่เกี่ยวข้องกับ Behaviour Interactive
 
