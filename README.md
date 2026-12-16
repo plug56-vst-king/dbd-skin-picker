@@ -1,8 +1,66 @@
 # DBD Skin Picker
 
+Pick a Dead by Daylight skin → Export files → Open in Blender
+
+**[⬇ Download for Windows 64-bit (.zip)](https://github.com/plug56-vst-king/dbd-skin-picker/releases/download/v1.3.0/dbd-skin-picker-v1.3.0-win-x64.zip)** · [Jump to Blender](#5-blender) · [ภาษาไทย](#ภาษาไทย)
+
+### 1. Start the app
+
+Unzip → Run `dbd-extract.exe` → Keep it open. In the browser, click **TH / EN** at the top right for English.
+
+### 2. Choose a character
+
+Search by name or code. Try `S41` → Click **Sable Ward**.
+
+![Character search above the portraits, language switch at the top right](docs/images/characters.png)
+
+### 3. Pick your skins
+
+Pick one each for **Head → Torso → Legs** → Click **Next: review files** at the bottom right.
+
+![Check marks show selected categories. Click a skin again to deselect it.](docs/images/skins.png)
+
+### 4. Export files
+
+Leave **Output folder** blank → Check **PNG + JSON** → **Export files** → **Open folder**.
+
+Find the file ending in `.manifest.json`. You’ll use it in Blender.
+
+![The Manifest line below the export button shows the filename](docs/images/export.png)
+
+### 5. Blender
+
+<details>
+<summary>Missing the DBD tab? Install the add-ons</summary>
+
+1. In Blender 4.2 or newer, install and enable `blender3d_import_psk_psa` first.
+2. **Edit → Preferences → Add-ons → ▾ → Install from Disk…**
+3. Select `blender-addon/dbd_skin_importer.py` from the unzipped folder → Enable **SKI Skin import Manifest**.
+
+</details>
+
+Hover over the 3D Viewport → Press **N** → **DBD** on the right → **Import Skin Manifest (.json)**.
+
+Select the `.manifest.json` file → Press **Z → Material Preview** to see the colours.
+
+![Import Skin Manifest in the DBD sidebar next to the imported Sable Ward model](docs/images/blender.png)
+
+<details>
+<summary>Browser won’t open, empty catalog or wrong colours?</summary>
+
+- **No browser tab** → Open `http://127.0.0.1:5678/` on the PC running the app.
+- **Empty catalog** → ⚙ Settings → Check your Paks folder, .usmap and AES key → Save and reload.
+- **Wrong colours** → Keep the exported files together. Check the warnings below Manifest for missing materials.
+
+</details>
+
+---
+
+## ภาษาไทย
+
 เลือกสกิน Dead by Daylight → แตกไฟล์ → เปิดใน Blender
 
-**[⬇ ดาวน์โหลด Windows 64-bit (.zip)](https://github.com/plug56-vst-king/dbd-skin-picker/releases/download/v1.3.0/dbd-skin-picker-v1.3.0-win-x64.zip)** · [ไปที่ Blender](#5-blender) · [English](#english)
+**[⬇ ดาวน์โหลด Windows 64-bit (.zip)](https://github.com/plug56-vst-king/dbd-skin-picker/releases/download/v1.3.0/dbd-skin-picker-v1.3.0-win-x64.zip)** · [ไปที่ Blender](#5-blender-1) · [English](#dbd-skin-picker)
 
 ### 1. เปิดแอป
 
@@ -51,28 +109,6 @@
 - **เว็บไม่เปิด** → เปิด `http://127.0.0.1:5678/` บนเครื่องที่รันแอป
 - **ไม่เจอตัวละคร** → ⚙ ตั้งค่า → ตรวจโฟลเดอร์ Paks, ไฟล์ .usmap และคีย์ AES ของคุณ → บันทึกและโหลดใหม่
 - **สีเพี้ยน** → เก็บไฟล์ที่แตกไว้ด้วยกัน ตรวจคำเตือนใต้ Manifest ถ้าหาวัสดุไม่เจอ บางชิ้นจะใช้สีพื้นฐาน
-
-</details>
-
-### English
-
-<details>
-<summary>Windows setup & Blender import</summary>
-
-## Windows setup
-
-1. Download `dbd-skin-picker-v1.3.0-win-x64.zip` from [GitHub Releases](https://github.com/plug56-vst-king/dbd-skin-picker/releases), extract it and run `dbd-extract.exe`.
-2. The app tries to detect FModel settings or a Steam/Epic game installation. In **Settings**, check the Paks folder and mapping, use **Sync latest .usmap** if needed, and enter your own AES key. Click **Save and reload**. The app may need internet access to download the mapping and compression libraries.
-3. Switch TH/EN at the top right. Select a character and skins, review matches, and export to a folder. Keep the app open while using the browser page.
-
-## Blender addon
-
-Requires Blender 4.2 or newer (tested on 4.5.16), and the separate `blender3d_import_psk_psa` addon enabled first (provides `bpy.ops.import_scene.psk`).
-
-1. Obtain `blender-addon/dbd_skin_importer.py` from the release ZIP or this repository.
-2. In Blender, choose **Edit > Preferences > Add-ons > Install from Disk...**, select the file and enable **Import-Export: SKI Skin import Manifest**. On versions with the legacy addon installer, use the install-from-disk option in the Add-ons preferences menu.
-3. Export your skin using DBD Skin Picker. In Blender choose **File > Import > SKI Skin import Manifest (.json)**, or press **N** in the 3D Viewport, open **DBD**, and select **Import Skin Manifest (.json)**. Choose the exported `*.manifest.json`.
-4. To hide bones, use **Viewport Overlays > Bones**. Select a model and press **Numpad .** to frame it. A separate Fuse Skeletons addon can be used for merging skeletons.
 
 </details>
 
