@@ -63,7 +63,7 @@ internal static class Program
                 "sync-map" => await RunSyncMap(cfg, cmdArgs),
                 "search" => RunSearch(cfg, cmdArgs),
                 "export" => await RunExport(cfg, cmdArgs),
-                _ => Fail($"Unknown command '{cmd}'. Run 'dbd-extract --help'.")
+                _ => Fail($"Unknown command '{cmd}'. Run '\"SKI Skin Picker.exe\" --help'.")
             };
         }
         catch (Exception ex)
@@ -81,11 +81,11 @@ internal static class Program
 dbd-extract — Headless Dead by Daylight asset search & extractor (CUE4Parse)
 
 Usage:
-  dbd-extract ui [--port 5678] [--no-browser]
-  dbd-extract info [global-flags]
-  dbd-extract search <keyword...> [--limit 50] [--ext .uasset] [--dir <prefix>] [--json] [global-flags]
-  dbd-extract export <assetPath> --out <dir> [--lod first|all] [--no-textures] [--no-props] [global-flags]
-  dbd-extract sync-map [--version latest] [--url <index.json>] [--out <dir>] [global-flags]
+  "SKI Skin Picker.exe" ui [--port 5678] [--no-browser]
+  "SKI Skin Picker.exe" info [global-flags]
+  "SKI Skin Picker.exe" search <keyword...> [--limit 50] [--ext .uasset] [--dir <prefix>] [--json] [global-flags]
+  "SKI Skin Picker.exe" export <assetPath> --out <dir> [--lod first|all] [--no-textures] [--no-props] [global-flags]
+  "SKI Skin Picker.exe" sync-map [--version latest] [--url <index.json>] [--out <dir>] [global-flags]
 
 Global flags (auto-loaded from %APPDATA%\FModel\AppSettings.json if omitted):
   --settings <path>   Path to FModel AppSettings.json
@@ -480,9 +480,9 @@ Global flags (auto-loaded from %APPDATA%\FModel\AppSettings.json if omitted):
         }
 
         if (string.IsNullOrWhiteSpace(assetPath))
-            return Fail("Missing <assetPath>. Usage: dbd-extract export <assetPath> --out <dir>");
+            return Fail("Missing <assetPath>. Usage: \"SKI Skin Picker.exe\" export <assetPath> --out <dir>");
         if (string.IsNullOrWhiteSpace(outDir))
-            return Fail("Missing --out <dir>. Usage: dbd-extract export <assetPath> --out <dir>");
+            return Fail("Missing --out <dir>. Usage: \"SKI Skin Picker.exe\" export <assetPath> --out <dir>");
 
         outDir = Path.GetFullPath(outDir);
         Directory.CreateDirectory(outDir);

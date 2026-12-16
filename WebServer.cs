@@ -73,6 +73,7 @@ internal static class WebServer
             }
             await next();
         });
+        app.MapGet("/favicon.ico", () => Results.Stream(typeof(WebServer).Assembly.GetManifestResourceStream("DbdExtract.ski.ico")!, "image/x-icon"));
         app.MapGet("/", () => { using var stream = typeof(WebServer).Assembly.GetManifestResourceStream("DbdExtract.ui.html")!; using var reader = new StreamReader(stream); return Results.Content(reader.ReadToEnd(), "text/html; charset=utf-8"); });
         app.MapGet("/api/status", async () => { await gate.WaitAsync(); try { return Results.Ok(new { status = catalog == null ? "error" : "ok", ready = catalog != null, error = problem, config = new { config.PaksDir, aesConfigured = !string.IsNullOrWhiteSpace(config.AesKey), config.UsmapPath, ueVersion = config.UeVersion.ToString() }, mountedFiles = catalog?.MountedFiles ?? 0, characterCount = catalog?.Characters.Count ?? 0, itemCount = catalog?.Items.Count ?? 0 }); } finally { gate.Release(); } });
         app.MapGet("/api/catalog", async () => { await gate.WaitAsync(); try { return catalog == null ? Results.Problem(problem, statusCode:503) : Results.Ok(new { characters = catalog.Characters, items = catalog.Items }); } finally { gate.Release(); } });
@@ -137,7 +138,7 @@ internal static class WebServer
                     var session = new ExportSession(); session.Add(material); var results = await session.RunAsync(target, options); errors.AddRange(results.Where(x=>!x.Success).Select(x=>$"{x.ObjectPath}: {x.Error?.Message}"));
                 } catch (Exception ex) { errors.Add($"{path}: {ex.Message}"); } }
                 foreach (var item in group.Where(x=>x.Meshes.Count==0)) errors.Add($"{item.ItemId}: no matching mesh");
-                var warnings = group.Where(x => System.Text.RegularExpressions.Regex.IsMatch(x.ItemId, @"\d+_.+$") && x.Materials.Count == 0).Select(x => $"{x.ItemId}: variant material not found; exported mesh may use its default texture").Concat(group.SelectMany(x => x.MissingMaterialSlots)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                var warnings = group.Where(x => System.Text.RegularExpressions.Regex.IsMatch(x.ItemId, @"^[^_]+_[a-zA-Z]+_?\d+_.+$") && x.Materials.Count == 0).Select(x => $"{x.ItemId}: variant material not found; exported mesh may use its default texture").Concat(group.SelectMany(x => x.MissingMaterialSlots)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 var manifestFileName = group.Count() == 1 ? $"{SafeFolderName(group.First().ItemId)}.manifest.json" : $"{folder}_{group.Count()}items.manifest.json";
                 var manifestPath = Path.Combine(target, manifestFileName);
                 var files = Directory.GetFiles(target, "*", SearchOption.AllDirectories).OrderBy(x => x).ToArray();
@@ -164,7 +165,7 @@ internal static class WebServer
                     selectedItems = group.Select(x=>new { itemId=x.ItemId, category=x.Category, matchMode=x.MatchMode, meshes=x.Meshes, materials=x.Materials, baseHeadIncluded=x.BaseHeadIncluded, materialOverrides=x.MaterialOverrides.Select(o=>new {
                         mesh=o.Mesh, pskFile=ExportedPath(o.Mesh, ".psk", ".pskx"),
                         slotIndex=o.SlotIndex, slotName=o.SlotName, defaultMaterial=o.DefaultMaterial, overrideMaterial=o.OverrideMaterial,
-                        overrideMaterialJson=o.OverrideMaterial == null ? null : ExportedPath(o.OverrideMaterial, ".json")
+                        overrideMaterialJson=ExportedPath(o.OverrideMaterial ?? o.DefaultMaterial, ".json")
                     }) }),
                     exportedFiles = new { psk=psks, png=files.Where(f=>f.EndsWith(".png",StringComparison.OrdinalIgnoreCase)).ToArray(), json=files.Where(f=>f.EndsWith(".json",StringComparison.OrdinalIgnoreCase)).ToArray() },
                     note = "Use only the files listed in this manifest for the selected items. Other files in this folder may be from earlier exports. Asset matching uses file names and should be checked.", warnings, errors
@@ -178,7 +179,7 @@ internal static class WebServer
         } catch (Exception ex) { return Results.BadRequest(new { error=ex.Message }); } finally { gate.Release(); } });
         app.MapPost("/api/open-folder", (FolderRequest r) => { if (string.IsNullOrWhiteSpace(r.Path) || !Directory.Exists(r.Path)) return Results.BadRequest(new { error="Folder does not exist" }); Process.Start(new ProcessStartInfo("explorer.exe",Path.GetFullPath(r.Path)) { UseShellExecute=true }); return Results.Ok(new { status="ok" }); });
         await app.StartAsync();
-        var address=$"http://127.0.0.1:{port}/"; Console.WriteLine($"DBD Skin Picker: {address}");
+        var address=$"http://127.0.0.1:{port}/"; Console.WriteLine($"SKI Skin Picker: {address}");
         if (!args.Contains("--no-browser")) { try { Process.Start(new ProcessStartInfo(address) { UseShellExecute=true }); } catch (Exception ex) { Console.Error.WriteLine(ex.Message); } }
         await app.WaitForShutdownAsync(); catalog?.Dispose(); return 0;
     }

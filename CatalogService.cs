@@ -135,7 +135,11 @@ internal sealed class CatalogService : IDisposable
     }
     public Resolved Resolve(string id)
     {
-        var item = Items.FirstOrDefault(i => i.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) ?? throw new KeyNotFoundException($"Unknown item: {id}");
+        var parts = id.Split(':', 2);
+        var candidates = Items.Where(i => i.Id.Equals(parts[^1], StringComparison.OrdinalIgnoreCase)
+            && (parts.Length == 1 || i.CharacterCode.Equals(parts[0], StringComparison.OrdinalIgnoreCase))).ToArray();
+        if (candidates.Length > 1) throw new ArgumentException($"Ambiguous item {id}. Use characterCode:itemId.");
+        var item = candidates.SingleOrDefault() ?? throw new KeyNotFoundException($"Unknown item: {id}");
         var character = Characters.First(c => c.Code == item.CharacterCode);
         var m = Regex.Match(item.Id, @"^[^_]+_(head|torso|legs|weapon|body|outfit|mask|arms|w)_?(\d+)(.*)$", RegexOptions.IgnoreCase);
         if (!m.Success) return new(item.Id,character.Code,character.Name,item.Category,item.IconPath,"fallback",[],[],[],[],false,$"{item.Id}\nNo matching model found.");
@@ -225,10 +229,14 @@ internal sealed class CatalogService : IDisposable
                     var n = Path.GetFileNameWithoutExtension(p);
                     return n.Equals(name, StringComparison.OrdinalIgnoreCase) || (variant.Length > 0 && n.StartsWith(name + "_", StringComparison.OrdinalIgnoreCase));
                 });
-                var result = matches.OrderByDescending(p => localPaths.Contains(p, StringComparer.OrdinalIgnoreCase))
-                    .ThenByDescending(p => Path.GetDirectoryName(p.Replace('/', Path.DirectorySeparatorChar)) == Path.GetDirectoryName(meshPath.Replace('/', Path.DirectorySeparatorChar)))
-                    .ThenBy(p => p, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
-                if (result != null) return result;
+                var ranked = matches.GroupBy(p => (Exact: Path.GetFileNameWithoutExtension(p).Equals(name, StringComparison.OrdinalIgnoreCase),
+                    Local: localPaths.Contains(p, StringComparer.OrdinalIgnoreCase),
+                    SameDir: Path.GetDirectoryName(p.Replace('/', Path.DirectorySeparatorChar)) == Path.GetDirectoryName(meshPath.Replace('/', Path.DirectorySeparatorChar))))
+                    .OrderByDescending(g => g.Key.Exact).ThenByDescending(g => g.Key.Local).ThenByDescending(g => g.Key.SameDir).FirstOrDefault();
+                if (ranked == null) continue;
+                if (ranked.Count() == 1) return ranked.Single();
+                missing.Add($"{item.Id}: ambiguous material {name} on {Path.GetFileNameWithoutExtension(meshPath)}");
+                return null;
             }
             return null;
         }
@@ -264,13 +272,15 @@ internal sealed class CatalogService : IDisposable
                         if (!shared && variant.Length > 0)
                         {
                             replacement = FindMaterial(stem, false, meshPath);
-                            if (replacement == null && Regex.IsMatch(stem, @"0{2,3}$")) replacement = FindMaterial(stem, true, meshPath);
+                            // Only a separate base head may inherit the selected head number. Torso00 can be skin.
+                            if (replacement == null && isBaseHead && Regex.IsMatch(stem, @"0{2,3}$")) replacement = FindMaterial(stem, true, meshPath);
                             if (replacement == null) missing.Add($"{item.Id}: no {variant} material for {defaultName} on {Path.GetFileNameWithoutExtension(meshPath)}");
                         }
                         else if (!shared && variant.Length == 0 && isBaseHead && Regex.IsMatch(stem, @"0{2,3}$")) replacement = FindMaterial(stem, true, meshPath);
                         if (replacement != null && !materials.Contains(replacement, StringComparer.OrdinalIgnoreCase)) materials.Add(replacement);
                         overrides.Add(new(meshPath, exportedSlotIndex, slotName, defaultPath, replacement));
                     }
+                    if (slotIndex == 0) missing.Add($"{item.Id}: no material slots on {Path.GetFileNameWithoutExtension(meshPath)}");
                 }
                 catch (Exception ex) { missing.Add($"{item.Id}: cannot read material slots on {Path.GetFileNameWithoutExtension(meshPath)}: {ex.Message}"); }
             }

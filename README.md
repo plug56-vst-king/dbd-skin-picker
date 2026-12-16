@@ -1,14 +1,14 @@
-# DBD Skin Picker
+# SKI Skin Picker
 
 Pick a Dead by Daylight skin → Export files → Open in Blender
 
-**[⬇ Download for Windows 64-bit (v1.3.0 ZIP)](https://github.com/plug56-vst-king/dbd-skin-picker/releases/download/v1.3.0/dbd-skin-picker-v1.3.0-win-x64.zip)** · [Jump to Blender](#5-blender) · [ภาษาไทย](#ภาษาไทย)
+**[Windows 64-bit · Test build](https://github.com/plug56-vst-king/dbd-skin-picker/releases/tag/v1.4.0-rc.1)** · [Stable release](https://github.com/plug56-vst-king/dbd-skin-picker/releases/latest) · [ภาษาไทย](#ภาษาไทย)
 
-[Updated Blender add-on](blender-addon/dbd_skin_importer.py) → **SKI** tab. The v1.3.0 ZIP and screenshot show **DBD**. Build from source for separate exports.
+Update the app and the bundled add-on together. Re-export to a fresh folder. Older screenshots show DBD instead of SKI.
 
 ### 1. Start the app
 
-Unzip → Run `dbd-extract.exe` → Keep it open. In the browser, click **TH / EN** at the top right for English.
+Unzip → Run `SKI Skin Picker.exe` → Keep it open. In the browser, click **TH / EN** at the top right for English.
 
 ### 2. Choose a character
 
@@ -26,7 +26,7 @@ Pick a full outfit or **Head → Torso → Legs** → Click **Next: review files
 
 Leave **Output folder** blank → Check **PNG + JSON** → **Export files** → **Open folder**.
 
-On `main`, open each character’s folder for its `.manifest.json`. The SKI add-on also imports older combined files side by side.
+Open each character’s folder for its `.manifest.json`. The SKI add-on also imports older combined files side by side.
 
 ![The Manifest line below the export button shows the filename](docs/images/export.png)
 
@@ -37,7 +37,7 @@ On `main`, open each character’s folder for its `.manifest.json`. The SKI add-
 
 1. In Blender 4.2 or newer, install and enable `blender3d_import_psk_psa` first.
 2. **Edit → Preferences → Add-ons → ▾ → Install from Disk…**
-3. Select `blender-addon/dbd_skin_importer.py` from the link above → Enable **SKI Skin import Manifest**.
+3. Select `blender-addon/dbd_skin_importer.py` from the ZIP → Enable **SKI Skin import Manifest**.
 
 </details>
 
@@ -62,13 +62,13 @@ Select the `.manifest.json` file → Press **Z → Material Preview** to see the
 
 เลือกสกิน Dead by Daylight → แตกไฟล์ → เปิดใน Blender
 
-**[⬇ ดาวน์โหลด Windows 64-bit (v1.3.0 ZIP)](https://github.com/plug56-vst-king/dbd-skin-picker/releases/download/v1.3.0/dbd-skin-picker-v1.3.0-win-x64.zip)** · [ไปที่ Blender](#5-blender-1) · [English](#dbd-skin-picker)
+**[ดาวน์โหลด Windows 64-bit · รุ่นทดสอบ](https://github.com/plug56-vst-king/dbd-skin-picker/releases/tag/v1.4.0-rc.1)** · [รุ่นหลัก](https://github.com/plug56-vst-king/dbd-skin-picker/releases/latest) · [English](#ski-skin-picker)
 
-[Addon ล่าสุด](blender-addon/dbd_skin_importer.py) → แท็บ **SKI** ส่วน ZIP v1.3.0 และภาพยังใช้ **DBD** ถ้าต้องการส่งออกแยกตัว ให้บิลด์จากซอร์ส
+อัปเดตแอปและ Addon ใน ZIP พร้อมกัน แล้วส่งออกลงโฟลเดอร์ใหม่ ภาพเก่าใช้ชื่อ DBD ตอนนี้ใช้ SKI
 
 ### 1. เปิดแอป
 
-แตก ZIP → เปิด `dbd-extract.exe` ค้างไว้ → ใช้ต่อในเบราว์เซอร์
+แตก ZIP → เปิด `SKI Skin Picker.exe` ค้างไว้ → ใช้ต่อในเบราว์เซอร์
 
 ### 2. เลือกตัวละคร
 
@@ -86,7 +86,7 @@ Select the `.manifest.json` file → Press **Z → Material Preview** to see the
 
 เว้นช่องปลายทางว่าง → ติ๊ก **PNG + JSON** → กด **แตกไฟล์ลงโฟลเดอร์** → **เปิดโฟลเดอร์**
 
-รุ่น `main` แยกไฟล์ `.manifest.json` ตามตัวละคร ส่วนไฟล์รวมเก่า เปิดด้วย SKI ได้ ตัวละครจะยืนข้างกัน
+แยกไฟล์ `.manifest.json` ตามตัวละคร ส่วนไฟล์รวมเก่า เปิดด้วย SKI ได้ ตัวละครจะยืนข้างกัน
 
 ![ดูชื่อไฟล์ที่บรรทัด Manifest ใต้ปุ่มแตกไฟล์](docs/images/export.png)
 
@@ -97,7 +97,7 @@ Select the `.manifest.json` file → Press **Z → Material Preview** to see the
 
 1. ใช้ Blender 4.2 ขึ้นไป → ติดตั้งและเปิด `blender3d_import_psk_psa` ก่อน
 2. **Edit → Preferences → Add-ons → ▾ → Install from Disk…**
-3. เลือก `blender-addon/dbd_skin_importer.py` จากลิงก์ด้านบน → เปิด **SKI Skin import Manifest**
+3. เลือก `blender-addon/dbd_skin_importer.py` จาก ZIP → เปิด **SKI Skin import Manifest**
 
 </details>
 
@@ -117,9 +117,15 @@ Select the `.manifest.json` file → Press **Z → Material Preview** to see the
 </details>
 
 <details>
-<summary>v1.3.0 · Build · CLI · ข้อจำกัด / License</summary>
+<summary>v1.4.0-rc.1 · Build · CLI · ข้อจำกัด / License</summary>
 
-## What's new in v1.3.0
+## Material fixes in v1.4.0-rc.1
+
+- Keep garment variants off base skin slots. Handle hair masks, legacy gradients and overlapping character IDs.
+- Automated matching flagged 3,635 of 9,282 entries, including 1,167 without a matching mesh. A warning can also mean a default material was kept. Only selected imports were checked in Blender.
+- ตรวจอัตโนมัติพบ 3,635 รายการที่ต้องตรวจต่อ รวม 1,167 รายการที่หาโมเดลไม่เจอ บางคำเตือนหมายถึงใช้สีเดิม ทดสอบใน Blender เฉพาะตัวอย่าง
+
+## v1.3.0
 
 - Mesh-driven material slot resolution and `materialOverrides` in manifest schema 2.
 - ActorX `.psk` export without bone sockets (`ESocketFormat.None`), matching FModel's socket setting for skeleton-fusing workflows.
@@ -136,12 +142,12 @@ dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=
 ```
 
 ```powershell
-.\dbd-extract.exe --help
-.\dbd-extract.exe info
-.\dbd-extract.exe search "S53" --limit 10
-.\dbd-extract.exe export "<asset path>" --out "C:\Exports\DBD"
-.\dbd-extract.exe sync-map
-.\dbd-extract.exe ui --port 5678 --no-browser
+& ".\SKI Skin Picker.exe" --help
+& ".\SKI Skin Picker.exe" info
+& ".\SKI Skin Picker.exe" search "S53" --limit 10
+& ".\SKI Skin Picker.exe" export "<asset path>" --out "C:\Exports\DBD"
+& ".\SKI Skin Picker.exe" sync-map
+& ".\SKI Skin Picker.exe" ui --port 5678 --no-browser
 ```
 
 ## Limitations and license

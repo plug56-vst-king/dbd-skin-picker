@@ -1,7 +1,7 @@
 bl_info = {
     "name": "SKI Skin import Manifest",
     "author": "OpenBot",
-    "version": (1, 0, 1),
+    "version": (1, 1, 0),
     "blender": (4, 2, 0),
     "location": "File > Import; View3D > Sidebar > SKI",
     "category": "Import-Export",
@@ -102,7 +102,28 @@ def build_material(path, index, cache, issues):
             issues.append(f"Cannot load texture {texture}: {ex}")
             return None
 
-    color = image_node(("PM_Diffuse", "Diffuse", "BaseColor", "Albedo"), False, 500)
+    # Hair library materials can label a grayscale height map as diffuse.
+    diffuse = texture_path(textures.get("pm_diffuse") or textures.get("diffuse")) or ""
+    hair = "id roottip mask" in textures and re.search(r"hei(?:ght|gth)", diffuse, re.I)
+    if hair:
+        color = image_node(("Color :: Root Hair Color", "Color :: Tip Hair Color"), False, 500)
+        if textures.get("color :: root hair color") != textures.get("color :: tip hair color"):
+            issues.append(f"{name}: hair gradient approximated with one color")
+    else:
+        color = image_node(("PM_Diffuse", "Diffuse", "BaseColor", "Albedo"), False, 500)
+    # Older hair assets provide linear root/tip colors instead of a diffuse map.
+    if not color and "roottip_mask" in textures:
+        colors = {k.lower(): v for k, v in (data.get("Colors") or {}).items()}
+        ends = [colors.get(k) for k in ("root color", "tip color")]
+        ramp = image_node(("RootTip_Mask",), True, 500)
+        if ramp and all(isinstance(v, dict) and all(isinstance(v.get(k), (float, int)) for k in "RGB") for v in ends):
+            color = nodes.new("ShaderNodeMixRGB")
+            color.location = (-300, 500)
+            links.new(ramp.outputs["Color"], color.inputs["Fac"])
+            for socket, value in zip(("Color1", "Color2"), ends):
+                color.inputs[socket].default_value = tuple(value[k] for k in "RGB") + (1.0,)
+    if not color:
+        issues.append(f"{name}: no usable base color")
     if color:
         links.new(color.outputs["Color"], bsdf.inputs["Base Color"])
     orm = image_node(("AORoughnessMetallic", "PM_SpecularMasks"), True, 200)
@@ -132,8 +153,19 @@ def build_material(path, index, cache, issues):
         links.new(combine.outputs["Color"], normal_map.inputs["Color"])
         links.new(normal_map.outputs["Normal"], bsdf.inputs["Normal"])
     alpha = image_node(("Alpha_Mask", "OpacityMask", "Opacity"), True, -500)
+    channel = "Color"
+    if not alpha and hair:
+        alpha = image_node(("ID RootTip Mask",), True, -500)
+        if alpha and alpha.image.channels == 4:
+            channel = "Alpha"
+        else:
+            alpha = None
+    if not alpha:
+        alpha = image_node(("Alpha mask",), True, -500)
     if alpha:
-        links.new(alpha.outputs["Color"], bsdf.inputs["Alpha"])
+        links.new(alpha.outputs[channel], bsdf.inputs["Alpha"])
+    elif hair:
+        issues.append(f"{name}: missing hair opacity mask")
     props = (data.get("Properties") or {}).get("BasePropertyOverrides") or {}
     blend = props.get("BlendMode", data.get("BlendMode", 0))
     if alpha or (blend not in (None, 0, "0", "EBlendMode::BLEND_Opaque", "BLEND_Opaque")):
@@ -223,9 +255,12 @@ class IMPORT_OT_dbd_manifest(bpy.types.Operator, ImportHelper):
             if not count:
                 self.report({"ERROR"}, "No exported PSK files found. Check the manifest and character folders.")
                 return {"CANCELLED"}
-            if issues:
-                self.report({"WARNING"}, f"{len(issues)} import issue(s); see console")
-            self.report({"INFO"}, f"Imported {count} meshes, assigned {applied} slots, manifest warnings: {warning_count}")
+            summary = f"Imported {count} meshes, assigned {applied} slots"
+            if issues or warning_count:
+                detail = issues[0] if issues else manifest["warnings"][0]
+                self.report({"WARNING"}, f"{summary}. {len(issues) + warning_count} warning(s): {detail}")
+            else:
+                self.report({"INFO"}, summary)
             return {"FINISHED"}
         except (OSError, ValueError, TypeError, RuntimeError, KeyError) as ex:
             self.report({"ERROR"}, f"DBD import failed: {ex}")
@@ -278,13 +313,20 @@ class IMPORT_OT_dbd_manifest(bpy.types.Operator, ImportHelper):
             path = index.find(entry.get("pskFile"))
             if not path:
                 continue
+            # Older manifests sometimes assigned the garment to both garment and skin.
+            default = entry.get("defaultMaterial") or ""
+            override = entry.get("overrideMaterial")
+            if (override and re.search(r"(?:Torso|Legs|Body)0{2,3}$", Path(default).stem, re.I)
+                    and any(other.get("pskFile") == entry.get("pskFile")
+                            and other.get("defaultMaterial") != default
+                            and other.get("overrideMaterial") == override for other in entries)):
+                issues.append(f"{Path(default).stem}: ignored duplicate clothing override, using skin")
+                entry = dict(entry, overrideMaterial=None, overrideMaterialJson=None)
             material_path = index.find(entry.get("overrideMaterialJson"))
             if not material_path and not entry.get("overrideMaterial"):
-                default = entry.get("defaultMaterial") or ""
                 material_path = index.find(re.sub(r"\.uasset$", ".json", default, flags=re.I))
             if not material_path:
-                if entry.get("overrideMaterial"):
-                    issues.append(f"Material JSON missing: {entry.get('overrideMaterial')}")
+                issues.append(f"Material missing or ambiguous: {entry.get('slotName') or default}")
                 continue
             material = build_material(material_path, index, cache, issues)
             default_name = Path((entry.get("defaultMaterial") or "").replace("\\", "/")).stem.lower()
@@ -311,6 +353,8 @@ class IMPORT_OT_dbd_manifest(bpy.types.Operator, ImportHelper):
                     obj.data.materials[i] = match
                     assigned[obj].add(i)
                     applied += 1
+                else:
+                    issues.append(f"{obj.name}: no material matched slot {i} ({name})")
         count = sum(len(meshes) for meshes in imported.values())
         place_beside_imports(context, collection)
         return count, applied
