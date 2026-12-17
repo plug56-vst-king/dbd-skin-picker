@@ -43,7 +43,7 @@ If **Ready** shows a character count, skip to step 3. Otherwise open **⚙ Setti
 1. **.usmap file (Mapping)** → This file tells SKI how to read the skin tables. Check the patch number on the game title screen. Open [GitHub → Mappings](https://github.com/masusder/FModel-DbdMappings/tree/main/Mappings) and choose the matching folder. For example, `10.2.2` is a live patch. Folders ending in `_ptb` are for the Public Test Build.
    - Click the file ending in `.usmap` → **Download raw file** (down arrow). Save it in a `mappings` folder beside the EXE. Create the folder if needed.
    - Right-click the file → **Copy as path**. Paste the full path including the filename into SKI. Remove any surrounding `"` marks. Example after renaming the file → `C:\SKI\mappings\DBD-10.2.2.usmap`
-2. **AES key** → This unlocks the game files. Check `#faq` in [Dead By Daylight Rendering on Discord](https://discord.gg/EqpJYj5NbX) for guidance. On a computer that already uses FModel or has saved the key before, leave it blank to keep the saved key.
+2. **AES key** → This unlocks the game files. SKI ships with a built-in key, so you can leave it blank. If the game changes its key, paste the new one (check `#faq` in [Dead By Daylight Rendering on Discord](https://discord.gg/EqpJYj5NbX)).
 3. **Paks folder** → SKI finds it automatically from Steam/Epic. If not, in Steam right-click Dead by Daylight → **Manage → Browse local files**, open `DeadByDaylight\Content\Paks`, and paste the folder path.
 4. **UE version** → Keep SKI’s default Unreal Engine version.
 5. Click **Save and reload** → wait for **Ready** and a character count above zero. **Close** only closes the settings window.
