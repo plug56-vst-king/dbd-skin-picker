@@ -18,6 +18,7 @@ internal record ConfigRequest(string? PaksDir, string? AesKey, string? UsmapPath
 internal record SelectionRequest(string[]? ItemIds);
 internal record ExtractRequest(string[]? ItemIds, string? OutDir, bool? IncludeTextures, bool? IncludeProps);
 internal record FolderRequest(string? Path);
+internal record StartupProgress(string Stage, int? Percent = null);
 
 internal static class WebServer
 {
@@ -44,6 +45,7 @@ internal static class WebServer
 
     public static async Task<int> Run(AppConfig initial, List<string> args)
     {
+        const string exportStream = "application/x-ndjson";
         var port = 5678;
         for (int i=0; i<args.Count; i++) if (args[i] == "--port" && i+1 < args.Count) port = int.Parse(args[++i]);
         if (port < 1 || port > 65535) throw new ArgumentException("Invalid port");
@@ -56,13 +58,9 @@ internal static class WebServer
         AppConfig config = initial;
         CatalogService? catalog = null;
         string? problem = null;
-        void Reload() { catalog?.Dispose(); catalog = null; try { catalog = new CatalogService(config); problem = null; } catch (Exception ex) { problem = ex.Message; Console.Error.WriteLine(ex); } }
-        if (string.IsNullOrWhiteSpace(config.UsmapPath) || !File.Exists(config.UsmapPath))
-        {
-            try { config.UsmapPath = await DownloadLatestUsmapAsync(config.MappingEndpointUrl, 15); }
-            catch (Exception ex) { Console.Error.WriteLine($"Mapping auto-sync: {ex.Message}"); }
-        }
-        Reload();
+        StartupProgress? startup = new("preparing");
+        void ReportStartup(string stage, int? percent = null) => Volatile.Write(ref startup, new(stage, percent));
+        void Reload(Action<string, int?>? reportProgress = null) { catalog?.Dispose(); catalog = null; try { catalog = new CatalogService(config, reportProgress); problem = null; } catch (Exception ex) { problem = ex.Message; Console.Error.WriteLine(ex); } }
         app.Use(async (ctx, next) => {
             var host = ctx.Request.Host.Host;
             if (host != "127.0.0.1" && host != "localhost") { ctx.Response.StatusCode = 403; return; }
@@ -75,7 +73,15 @@ internal static class WebServer
         });
         app.MapGet("/favicon.ico", () => Results.Stream(typeof(WebServer).Assembly.GetManifestResourceStream("DbdExtract.ski.ico")!, "image/x-icon"));
         app.MapGet("/", () => { using var stream = typeof(WebServer).Assembly.GetManifestResourceStream("DbdExtract.ui.html")!; using var reader = new StreamReader(stream); return Results.Content(reader.ReadToEnd(), "text/html; charset=utf-8"); });
-        app.MapGet("/api/status", async () => { await gate.WaitAsync(); try { return Results.Ok(new { status = catalog == null ? "error" : "ok", ready = catalog != null, error = problem, config = new { config.PaksDir, aesConfigured = !string.IsNullOrWhiteSpace(config.AesKey), config.UsmapPath, ueVersion = config.UeVersion.ToString() }, mountedFiles = catalog?.MountedFiles ?? 0, characterCount = catalog?.Characters.Count ?? 0, itemCount = catalog?.Items.Count ?? 0 }); } finally { gate.Release(); } });
+        app.MapGet("/api/status", async (HttpContext ctx) => {
+            ctx.Response.Headers.CacheControl = "no-store";
+            if (Volatile.Read(ref startup) is { } progress)
+                return Results.Ok(new { status = "loading", ready = false, progress });
+
+            await gate.WaitAsync();
+            try { return Results.Ok(new { status = catalog == null ? "error" : "ok", ready = catalog != null, error = problem, config = new { config.PaksDir, aesConfigured = !string.IsNullOrWhiteSpace(config.AesKey), config.UsmapPath, ueVersion = config.UeVersion.ToString() }, mountedFiles = catalog?.MountedFiles ?? 0, characterCount = catalog?.Characters.Count ?? 0, itemCount = catalog?.Items.Count ?? 0 }); }
+            finally { gate.Release(); }
+        });
         app.MapGet("/api/catalog", async () => { await gate.WaitAsync(); try { return catalog == null ? Results.Problem(problem, statusCode:503) : Results.Ok(new { characters = catalog.Characters, items = catalog.Items }); } finally { gate.Release(); } });
         app.MapGet("/api/icon", async (string path, HttpContext ctx) => { await gate.WaitAsync(); try { if (catalog == null) return Results.Problem(problem,statusCode:503); try { var bytes = catalog.RenderIconPng(path); ctx.Response.Headers.CacheControl = "public, max-age=86400"; return Results.File(bytes,"image/png"); } catch (Exception ex) { return Results.NotFound(new { error = ex.Message }); } } finally { gate.Release(); } });
         app.MapPost("/api/config", async (ConfigRequest r) => { await gate.WaitAsync(); try {
@@ -106,9 +112,36 @@ internal static class WebServer
             var resolved = ResolveSelection(r.ItemIds);
             return Results.Ok(new { items=resolved, copyText=string.Join("\n\n",resolved.Select(x=>x.CopyText)) });
         } catch (Exception ex) { return Results.BadRequest(new { error=ex.Message }); } finally { gate.Release(); } });
-        app.MapPost("/api/extract", async (ExtractRequest r) => { await gate.WaitAsync(); try {
+        app.MapPost("/api/extract", async (ExtractRequest r, HttpContext ctx) => {
+            var stream = ctx.Request.GetTypedHeaders().Accept.Any(type => type.MediaType.Equals(exportStream, StringComparison.OrdinalIgnoreCase) && type.Quality != 0);
+            async Task WriteEvent(object entry)
+            {
+                if (ctx.RequestAborted.IsCancellationRequested) return;
+                try
+                {
+                    await ctx.Response.WriteAsync(System.Text.Json.JsonSerializer.Serialize(entry) + "\n", ctx.RequestAborted);
+                    await ctx.Response.Body.FlushAsync(ctx.RequestAborted);
+                }
+                catch (OperationCanceledException) when (ctx.RequestAborted.IsCancellationRequested) { }
+            }
+            int completed = 0, total = 0;
+            Task Report(string stage) => stream ? WriteEvent(new { type = "progress", stage, completed, total }) : Task.CompletedTask;
+
+            await gate.WaitAsync(); try {
             if (catalog == null) return Results.Problem(problem,statusCode:503);
-            var groups = ResolveSelection(r.ItemIds).GroupBy(x => x.CharacterCode, StringComparer.OrdinalIgnoreCase).ToList();
+            if (stream)
+            {
+                ctx.Response.ContentType = exportStream;
+                ctx.Response.Headers.CacheControl = "no-store";
+                await Report("preparing");
+            }
+            var groups = ResolveSelection(r.ItemIds).GroupBy(x => x.CharacterCode, StringComparer.OrdinalIgnoreCase)
+                .Select(items => new {
+                    Items = items,
+                    Meshes = items.SelectMany(x => x.Meshes).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
+                    Materials = r.IncludeTextures != false ? items.SelectMany(x => x.Materials).Distinct(StringComparer.OrdinalIgnoreCase).ToArray() : []
+                }).ToList();
+            total = groups.Sum(group => group.Meshes.Length + group.Materials.Length + 1);
             var root = Path.GetFullPath(string.IsNullOrWhiteSpace(r.OutDir) ? Path.Combine(AppContext.BaseDirectory, "exports") : r.OutDir);
             var dir = root;
             if (string.IsNullOrWhiteSpace(r.OutDir) || (Directory.Exists(root) && Directory.EnumerateFileSystemEntries(root).Any()))
@@ -122,23 +155,33 @@ internal static class WebServer
             var allWarnings = new List<string>();
             var allErrors = new List<string>();
             var options=new ExportOptions(meshFormat:EMeshFormat.ActorX,naniteMeshFormat:ENaniteMeshFormat.NaniteOnly,meshQuality:EMeshQuality.Highest,texturePlatform:ETexturePlatform.DesktopMobile,textureFormat:ETextureFormat.Png,exportMaterials:r.IncludeTextures != false,exportMorphTargets:true,socketFormat:ESocketFormat.None);
-            foreach (var group in groups)
+            foreach (var job in groups)
             {
+                var group = job.Items;
                 var folder = $"{SafeFolderName(group.Key)}_{SafeFolderName(group.First().CharacterName)}";
                 var target = groups.Count > 1 ? Path.Combine(dir, folder) : dir;
                 Directory.CreateDirectory(target);
                 var errors = new List<string>();
-                foreach (var path in group.SelectMany(x=>x.Meshes).Distinct(StringComparer.OrdinalIgnoreCase)) { try {
-                    var exports=catalog.Provider.LoadPackage(path).GetExports().ToList(); var obj=exports.FirstOrDefault(x=>x is USkeletalMesh or UStaticMesh) ?? throw new InvalidOperationException("Mesh not found");
-                    var session=new ExportSession(); session.Add(obj); var results=await session.RunAsync(target,options); errors.AddRange(results.Where(x=>!x.Success).Select(x=>$"{x.ObjectPath}: {x.Error?.Message}"));
-                    if (r.IncludeProps != false) await File.WriteAllTextAsync(Path.Combine(target,obj.Name+".props.json"),JsonConvert.SerializeObject(exports,Formatting.Indented),Encoding.UTF8);
-                } catch (Exception ex) { errors.Add($"{path}: {ex.Message}"); } }
-                if (r.IncludeTextures != false) foreach (var path in group.SelectMany(x=>x.Materials).Distinct(StringComparer.OrdinalIgnoreCase)) { try {
-                    var material = catalog.Provider.LoadPackage(path).GetExports().OfType<UMaterialInterface>().FirstOrDefault() ?? throw new InvalidOperationException("Material not found");
-                    var session = new ExportSession(); session.Add(material); var results = await session.RunAsync(target, options); errors.AddRange(results.Where(x=>!x.Success).Select(x=>$"{x.ObjectPath}: {x.Error?.Message}"));
-                } catch (Exception ex) { errors.Add($"{path}: {ex.Message}"); } }
-                foreach (var item in group.Where(x=>x.Meshes.Count==0)) errors.Add($"{item.ItemId}: no 3D model in game files (icon only)");
-                var warnings = group.Where(x => System.Text.RegularExpressions.Regex.IsMatch(x.ItemId, @"^[^_]+_[a-zA-Z]+_?\d+_.+$") && x.Materials.Count == 0).Select(x => $"{x.ItemId}: variant material not found; exported mesh may use its default texture").Concat(group.SelectMany(x => x.MissingMaterialSlots)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                foreach (var path in job.Meshes) {
+                    await Report("mesh");
+                    try {
+                        var exports=catalog.Provider.LoadPackage(path).GetExports().ToList(); var obj=exports.FirstOrDefault(x=>x is USkeletalMesh or UStaticMesh) ?? throw new InvalidOperationException("Mesh not found");
+                        var session=new ExportSession(); session.Add(obj); var results=await session.RunAsync(target,options); errors.AddRange(results.Where(x=>!x.Success).Select(x=>$"{x.ObjectPath}: {x.Error?.Message}"));
+                        if (r.IncludeProps != false) await File.WriteAllTextAsync(Path.Combine(target,obj.Name+".props.json"),JsonConvert.SerializeObject(exports,Formatting.Indented),Encoding.UTF8);
+                    } catch (Exception ex) { errors.Add($"{path}: {ex.Message}"); }
+                    completed++;
+                }
+                foreach (var path in job.Materials) {
+                    await Report("material");
+                    try {
+                        var material = catalog.Provider.LoadPackage(path).GetExports().OfType<UMaterialInterface>().FirstOrDefault() ?? throw new InvalidOperationException("Material not found");
+                        var session = new ExportSession(); session.Add(material); var results = await session.RunAsync(target, options); errors.AddRange(results.Where(x=>!x.Success).Select(x=>$"{x.ObjectPath}: {x.Error?.Message}"));
+                    } catch (Exception ex) { errors.Add($"{path}: {ex.Message}"); }
+                    completed++;
+                }
+                await Report("manifest");
+                foreach (var item in group.Where(x=>x.Meshes.Count==0)) errors.Add($"{item.ItemId}: no matching mesh");
+                var warnings = group.Where(x => x.MatchMode is not ("item-db" or "blueprint" or "outfit-db") && System.Text.RegularExpressions.Regex.IsMatch(x.ItemId, @"^[^_]+_[a-zA-Z]+_?\d+_.+$") && x.Materials.Count == 0).Select(x => $"{x.ItemId}: variant material not found; exported mesh may use its default texture").Concat(group.SelectMany(x => x.MissingMaterialSlots)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 var manifestFileName = group.Count() == 1 ? $"{SafeFolderName(group.First().ItemId)}.manifest.json" : $"{folder}_{group.Count()}items.manifest.json";
                 var manifestPath = Path.Combine(target, manifestFileName);
                 var files = Directory.GetFiles(target, "*", SearchOption.AllDirectories).OrderBy(x => x).ToArray();
@@ -148,7 +191,8 @@ internal static class WebServer
                 var psks = files.Where(f => f.EndsWith(".psk", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".pskx", StringComparison.OrdinalIgnoreCase)).ToArray();
                 if (psks.Length == 0)
                 {
-                    if (errors.Count == 0) allErrors.Add($"{folder}: no 3D model in game files (icon only)");
+                    if (errors.Count == 0) allErrors.Add($"{folder}: no matching mesh");
+                    completed++;
                     continue;
                 }
                 string? ExportedPath(string asset, params string[] extensions)
@@ -173,14 +217,45 @@ internal static class WebServer
                 await File.WriteAllTextAsync(manifestPath,JsonConvert.SerializeObject(manifest,Formatting.Indented),Encoding.UTF8);
                 manifestPaths.Add(manifestPath);
                 allFiles.Add(manifestPath);
+                completed++;
             }
-            return Results.Ok(new { status=allErrors.Count==0 ? "ok" : "partial", outDir=dir, count=allFiles.Count, files=allFiles,
-                manifestPath=manifestPaths.Count == 1 ? manifestPaths[0] : null, manifestPaths, warnings=allWarnings, errors=allErrors });
-        } catch (Exception ex) { return Results.BadRequest(new { error=ex.Message }); } finally { gate.Release(); } });
+            var result = new { status=allErrors.Count==0 ? "ok" : "partial", outDir=dir, count=allFiles.Count, files=allFiles,
+                manifestPath=manifestPaths.Count == 1 ? manifestPaths[0] : null, manifestPaths, warnings=allWarnings, errors=allErrors };
+            if (!stream) return Results.Ok(result);
+            await Report("finished");
+            await WriteEvent(new { type = "result", result });
+            return Results.Empty;
+        } catch (Exception ex) {
+            if (ctx.RequestAborted.IsCancellationRequested) return Results.Empty;
+            if (!ctx.Response.HasStarted) return Results.BadRequest(new { error=ex.Message });
+            await WriteEvent(new { type = "error", error = ex.Message });
+            return Results.Empty;
+        } finally { gate.Release(); } });
         app.MapPost("/api/open-folder", (FolderRequest r) => { if (string.IsNullOrWhiteSpace(r.Path) || !Directory.Exists(r.Path)) return Results.BadRequest(new { error="Folder does not exist" }); Process.Start(new ProcessStartInfo("explorer.exe",Path.GetFullPath(r.Path)) { UseShellExecute=true }); return Results.Ok(new { status="ok" }); });
+        await gate.WaitAsync();
         await app.StartAsync();
         var address=$"http://127.0.0.1:{port}/"; Console.WriteLine($"SKI Skin Picker: {address}");
         if (!args.Contains("--no-browser")) { try { Process.Start(new ProcessStartInfo(address) { UseShellExecute=true }); } catch (Exception ex) { Console.Error.WriteLine(ex.Message); } }
-        await app.WaitForShutdownAsync(); catalog?.Dispose(); return 0;
+        var initialLoad = Task.Run(async () => {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(config.UsmapPath) || !File.Exists(config.UsmapPath))
+                {
+                    ReportStartup("mapping");
+                    try { config.UsmapPath = await DownloadLatestUsmapAsync(config.MappingEndpointUrl, 15); }
+                    catch (Exception ex) { Console.Error.WriteLine($"Mapping auto-sync: {ex.Message}"); }
+                }
+                Reload(ReportStartup);
+            }
+            finally
+            {
+                Volatile.Write(ref startup, null);
+                gate.Release();
+            }
+        });
+        await app.WaitForShutdownAsync();
+        await initialLoad;
+        catalog?.Dispose();
+        return 0;
     }
 }

@@ -1,7 +1,7 @@
 bl_info = {
     "name": "SKI Skin import Manifest",
     "author": "OpenBot",
-    "version": (1, 1, 0),
+    "version": (1, 3, 0),
     "blender": (4, 2, 0),
     "location": "File > Import; View3D > Sidebar > SKI",
     "category": "Import-Export",
@@ -52,12 +52,19 @@ class FileIndex:
 def texture_path(value):
     if not isinstance(value, dict):
         return None
-    path = value.get("ObjectPath", "").split(".")[0]
+    path = (value.get("ObjectPath") or "").split(".")[0]
     if not path:
-        name = value.get("ObjectName", "")
+        name = value.get("ObjectName") or ""
         match = re.search(r"'([^']+)'", name)
         path = match.group(1) if match else name
     return path + ".png" if path else None
+
+
+BASE = ("Diffuse", "BaseColor", "Base Color", "Albedo", "PM_Diffuse")
+NORMAL = ("Normal", "NormalMap Texture", "Normal Map", "NormalMap", "PM_Normals")
+ORM = ("AORoughnessMetallic", "ORM", "PM_SpecularMasks")
+OPACITY = ("Alpha_Mask", "OpacityMask", "Opacity Mask", "Opacity Mask Texture", "Opacity")
+EMISSION = ("Emissive", "Emissive Color", "PM_Emissive")
 
 
 def build_material(path, index, cache, issues):
@@ -78,44 +85,95 @@ def build_material(path, index, cache, issues):
     bsdf = nodes.new("ShaderNodeBsdfPrincipled")
     bsdf.location = (600, 0)
     links.new(bsdf.outputs["BSDF"], output.inputs["Surface"])
-    textures = {str(k).lower(): v for k, v in (data.get("Textures") or {}).items()}
+    textures = {str(k).strip().lower(): v for k, v in (data.get("Textures") or {}).items()}
+    colors = {str(k).strip().lower(): v for k, v in (data.get("Colors") or {}).items()}
+    scalars = {str(k).strip().lower(): v for k, v in (data.get("Scalars") or {}).items()}
+    em_intensity = float(scalars.get("em intensity", 0) or 0)
+    props = (data.get("Properties") or {}).get("BasePropertyOverrides") or {}
+    secondary = {texture_path(v) for k, v in textures.items()
+                 if "|| second side" in k or k.startswith("top layer ::")}
 
     def image_node(keys, noncolor, y):
-        value = next((textures[k.lower()] for k in keys if k.lower() in textures), None)
-        texture = index.find(texture_path(value))
-        if not texture:
-            if value:
-                issues.append(f"Texture not found or ambiguous: {texture_path(value)}")
+        for candidate in keys:
+            if candidate.lower() not in textures:
+                continue
+            ref = texture_path(textures[candidate.lower()])
+            if not ref:
+                issues.append(f"{name}: invalid reference for {candidate}")
+                continue
+            if candidate.startswith("PM_") and ref in secondary:
+                issues.append(f"{name}: skipped secondary layer for {candidate}: {ref}")
+                continue
+            if keys == BASE and re.search(r"(?:^|_)(?:Height|Heigth|N|ORM|ID|IDGAD|M|Normal|Mask)$", Path(ref).stem, re.I):
+                issues.append(f"{name}: rejected non-color map for {candidate}: {ref}")
+                continue
+            texture = index.find(ref)
+            if texture:
+                break
+            issues.append(f"{name}: {candidate} not found or ambiguous: {ref}")
+        else:
             return None
+        if candidate.startswith("PM_") and candidate != "PM_Normals":
+            issues.append(f"{name}: fallback {candidate} -> {texture.name}")
         try:
             image = bpy.data.images.load(str(texture), check_existing=True)
-            if noncolor:
-                image.colorspace_settings.name = "Non-Color"
-            else:
-                image.colorspace_settings.name = "sRGB"
+            space = "Non-Color" if noncolor else "sRGB"
+            if image.colorspace_settings.name != space:
+                if image.users:
+                    image = image.copy()
+                image.colorspace_settings.name = space
             node = nodes.new("ShaderNodeTexImage")
             node.image = image
-            node.label = "/".join(keys)
+            node.label = candidate
             node.location = (-800, y)
             return node
         except (RuntimeError, OSError) as ex:
             issues.append(f"Cannot load texture {texture}: {ex}")
             return None
 
-    # Hair library materials use ID RootTip Mask for alpha; their diffuse may be a plain color map.
-    diffuse = texture_path(textures.get("pm_diffuse") or textures.get("diffuse")) or ""
+    def sided(front, key, noncolor, y):
+        if not front or not props.get("TwoSided") or key.lower() not in textures:
+            return front
+        back = image_node((key,), noncolor, y - 300)
+        if not back:
+            return front
+        geom = nodes.new("ShaderNodeNewGeometry")
+        geom.location = (-1100, y)
+        mix = nodes.new("ShaderNodeMixRGB")
+        mix.location = (-550, y)
+        links.new(geom.outputs["Backfacing"], mix.inputs["Fac"])
+        links.new(front.outputs["Color"], mix.inputs["Color1"])
+        links.new(back.outputs["Color"], mix.inputs["Color2"])
+        return mix
+
     hair = "id roottip mask" in textures
+    id_mask = image_node(("ID RootTip Mask",), True, -500) if hair else None
+    color = None
     if hair:
-        color = image_node(("Color :: Root Hair Color", "Color :: Tip Hair Color", "Color :: Hair Color"), False, 500)
-        if not color and not re.search(r"hei(?:ght|gth)", diffuse, re.I):
-            color = image_node(("PM_Diffuse", "Diffuse", "BaseColor", "Albedo"), False, 500)
-        if textures.get("color :: root hair color") != textures.get("color :: tip hair color"):
-            issues.append(f"{name}: hair gradient approximated with one color")
-    else:
-        color = image_node(("PM_Diffuse", "Diffuse", "BaseColor", "Albedo"), False, 500)
+        root_key = textures.get("color :: root hair color")
+        tip_key = textures.get("color :: tip hair color")
+        if root_key and tip_key and texture_path(root_key) != texture_path(tip_key):
+            root_color = image_node(("Color :: Root Hair Color",), False, 550)
+            tip_color = image_node(("Color :: Tip Hair Color",), False, 350)
+            color = root_color or tip_color
+            if root_color and tip_color and id_mask:
+                separate = nodes.new("ShaderNodeSeparateColor")
+                separate.location = (-550, 500)
+                mix = nodes.new("ShaderNodeMixRGB")
+                mix.location = (-300, 500)
+                links.new(id_mask.outputs["Color"], separate.inputs["Color"])
+                links.new(separate.outputs["Green"], mix.inputs["Fac"])
+                links.new(root_color.outputs["Color"], mix.inputs["Color1"])
+                links.new(tip_color.outputs["Color"], mix.inputs["Color2"])
+                color = mix
+            else:
+                issues.append(f"{name}: hair gradient approximated with one color")
+        else:
+            color = image_node(("Color :: Root Hair Color", "Color :: Tip Hair Color", "Color :: Hair Color"), False, 500)
+    if not color:
+        color = sided(image_node(BASE, False, 850), "Diffuse || Second Side", False, 850)
     # Older hair assets provide linear root/tip colors instead of a diffuse map.
     if not color and "roottip_mask" in textures:
-        colors = {k.lower(): v for k, v in (data.get("Colors") or {}).items()}
         ends = [colors.get(k) for k in ("root color", "tip color")]
         ramp = image_node(("RootTip_Mask",), True, 500)
         if ramp and all(isinstance(v, dict) and all(isinstance(v.get(k), (float, int)) for k in "RGB") for v in ends):
@@ -128,14 +186,14 @@ def build_material(path, index, cache, issues):
         issues.append(f"{name}: no usable base color")
     if color:
         links.new(color.outputs["Color"], bsdf.inputs["Base Color"])
-    orm = image_node(("AORoughnessMetallic", "PM_SpecularMasks"), True, 200)
+    orm = sided(image_node(ORM, True, 230), "AORoughnessMetallic || Second Side", True, 230)
     if orm:
         separate = nodes.new("ShaderNodeSeparateColor")
         separate.location = (-350, 200)
         links.new(orm.outputs["Color"], separate.inputs["Color"])
         links.new(separate.outputs["Green"], bsdf.inputs["Roughness"])
         links.new(separate.outputs["Blue"], bsdf.inputs["Metallic"])
-    normal = image_node(("PM_Normals", "Normal"), True, -100)
+    normal = image_node(NORMAL, True, -380)
     if normal:
         separate = nodes.new("ShaderNodeSeparateColor")
         separate.location = (-500, -100)
@@ -154,10 +212,17 @@ def build_material(path, index, cache, issues):
         links.new(separate.outputs["Blue"], combine.inputs["Blue"])
         links.new(combine.outputs["Color"], normal_map.inputs["Color"])
         links.new(normal_map.outputs["Normal"], bsdf.inputs["Normal"])
-    alpha = image_node(("Alpha_Mask", "OpacityMask", "Opacity"), True, -500)
+    blend = props.get("BlendMode", data.get("BlendMode", 0))
+    masked = blend in (1, "1", "EBlendMode::BLEND_Masked", "BLEND_Masked")
+    opacity_keys = OPACITY
+    # Masked garments can inherit a different outfit's generic opacity texture.
+    if not hair and masked:
+        if texture_path(textures.get("maskfromotherpart")):
+            opacity_keys = OPACITY[:3] + ("MaskFromOtherPart",) + OPACITY[3:]
+    alpha = image_node(opacity_keys, True, -700)
     channel = "Color"
     if not alpha and hair:
-        alpha = image_node(("ID RootTip Mask",), True, -500)
+        alpha = id_mask
         if alpha and alpha.image.channels == 4:
             channel = "Alpha"
         else:
@@ -168,17 +233,36 @@ def build_material(path, index, cache, issues):
         links.new(alpha.outputs[channel], bsdf.inputs["Alpha"])
     elif hair:
         issues.append(f"{name}: missing hair opacity mask")
-    props = (data.get("Properties") or {}).get("BasePropertyOverrides") or {}
-    blend = props.get("BlendMode", data.get("BlendMode", 0))
+    elif masked:
+        issues.append(f"{name}: missing opacity mask")
     if alpha or (blend not in (None, 0, "0", "EBlendMode::BLEND_Opaque", "BLEND_Opaque")):
         if hasattr(material, "surface_render_method"):
             material.surface_render_method = "DITHERED"
         elif hasattr(material, "blend_method"):
             material.blend_method = "HASHED"
-    emissive = image_node(("PM_Emissive", "Emissive"), False, -800) if data.get("HasTopEmissive") is True else None
+    emissive = image_node(EMISSION, False, -1000) if data.get("HasTopEmissive") is True else None
     if emissive:
         links.new(emissive.outputs["Color"], bsdf.inputs["Emission Color"])
-        bsdf.inputs["Emission Strength"].default_value = 1.0
+        bsdf.inputs["Emission Strength"].default_value = em_intensity if em_intensity > 0 else 1.0
+    elif emissive is None and "blood dirt emissive" in textures and em_intensity > 0:
+        bde = image_node(("Blood Dirt Emissive",), True, -1000)
+        if bde:
+            separate = nodes.new("ShaderNodeSeparateColor")
+            separate.location = (-550, -1000)
+            em_color = colors.get("em color")
+            if isinstance(em_color, dict) and all(isinstance(em_color.get(k), (float, int)) for k in "RGB"):
+                em_rgba = tuple(float(em_color[k]) for k in "RGB") + (float(em_color.get("A", 1.0)),)
+            else:
+                em_rgba = (1.0, 1.0, 1.0, 1.0)
+            mix = nodes.new("ShaderNodeMixRGB")
+            mix.blend_type = "MULTIPLY"
+            mix.inputs["Fac"].default_value = 1.0
+            mix.inputs["Color1"].default_value = em_rgba
+            mix.location = (-300, -1000)
+            links.new(bde.outputs["Color"], separate.inputs["Color"])
+            links.new(separate.outputs["Blue"], mix.inputs["Color2"])
+            links.new(mix.outputs["Color"], bsdf.inputs["Emission Color"])
+            bsdf.inputs["Emission Strength"].default_value = em_intensity
     if props.get("TwoSided"):
         material.use_backface_culling = False
     cache[key] = material
@@ -327,6 +411,21 @@ class IMPORT_OT_dbd_manifest(bpy.types.Operator, ImportHelper):
                             and other.get("overrideMaterial") == override for other in entries)):
                 issues.append(f"{Path(default).stem}: ignored duplicate clothing override, using skin")
                 entry = dict(entry, overrideMaterial=None, overrideMaterialJson=None)
+            default_name = Path((entry.get("defaultMaterial") or "").replace("\\", "/")).stem.lower()
+            expected = {default_name, (entry.get("slotName") or "").lower()} - {""}
+            matched = []
+            for obj in imported.get(str(path.resolve()).lower(), []):
+                slots = obj.data.materials
+                slot = entry.get("slotIndex")
+                names = original[obj]
+                if isinstance(slot, int) and 0 <= slot < len(slots) and (not expected or names[slot] in expected or not names[slot]):
+                    matches = [slot]
+                else:
+                    matches = [i for i, name in enumerate(names) if i not in assigned[obj] and name in expected]
+                if matches:
+                    matched.append((obj, matches))
+            if not matched:
+                continue
             material_path = index.find(entry.get("overrideMaterialJson"))
             if not material_path and not entry.get("overrideMaterial"):
                 material_path = index.find(re.sub(r"\.uasset$", ".json", default, flags=re.I))
@@ -334,17 +433,9 @@ class IMPORT_OT_dbd_manifest(bpy.types.Operator, ImportHelper):
                 issues.append(f"Material missing or ambiguous: {entry.get('slotName') or default}")
                 continue
             material = build_material(material_path, index, cache, issues)
-            default_name = Path((entry.get("defaultMaterial") or "").replace("\\", "/")).stem.lower()
-            expected = {default_name, (entry.get("slotName") or "").lower()} - {""}
-            for obj in imported.get(str(path.resolve()).lower(), []):
-                slots = obj.data.materials
-                slot = entry.get("slotIndex")
-                names = original[obj]
+            for obj, matches in matched:
                 candidates[obj].append((expected, material))
-                if isinstance(slot, int) and 0 <= slot < len(slots) and (not expected or names[slot] in expected or not names[slot]):
-                    matches = [slot]
-                else:
-                    matches = [i for i, name in enumerate(names) if i not in assigned[obj] and name in expected]
+                slots = obj.data.materials
                 for i in matches:
                     slots[i] = material
                     assigned[obj].add(i)
