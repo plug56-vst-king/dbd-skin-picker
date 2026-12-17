@@ -10,7 +10,9 @@ Choose a Dead by Daylight outfit and bring its meshes and textures into Blender 
 | `dbd_skin_importer.py` | Install once in Blender Preferences |
 | `*.manifest.json` | Created by SKI after export. Open it in Blender’s SKI tab |
 
-**Guide** · [Download](#download) · [Choose & export](#export) · [Blender](#blender) · [Troubleshooting](#help)
+**Guide** · [Download](#download) · [First launch](#setup) · [Choose & export](#export) · [Blender](#blender) · [Make a thumbnail](#thumbnail) · [Troubleshooting](#help)
+
+**Before you start** · Use a Windows x64 PC with Dead by Daylight installed and [Blender 4.5.16 LTS · Windows MSI](https://download.blender.org/release/Blender4.5/blender-4.5.16-windows-x64.msi). SKI reads the local game files. Blender turns the exported model into a still image. The SKI ZIP includes one of the two required add-ons. Download the other in step 7.
 
 Requires Blender 4.2 or newer. Screenshots use Blender 4.5. Click any image to enlarge it.
 
@@ -29,6 +31,19 @@ Under **Assets**, choose `dbd-skin-picker-v2.0.0-win-x64.zip`. The Blender add-o
 Run `SKI Skin Picker.exe` from the extracted folder. Keep it running while you use the browser. The `blender-addon` folder holds the file for step 7.
 
 ![Start SKI](docs/images/app.png)
+
+<a id="setup"></a>
+
+### First launch · Get the character list
+
+If **Ready** shows a character count, go to step 3. Otherwise open **Settings**. Keep any correct values SKI detected.
+
+1. **Paks folder** — In Steam, right-click Dead by Daylight → **Manage → Browse local files**. For Epic, open the game’s installation directory. From there open `DeadByDaylight\Content\Paks`. Copy the folder path from Explorer’s address bar into SKI.
+2. **usmap path** — This file describes the game’s data layout. Click **Sync latest .usmap** or enter the full path to a matching `.usmap` file, including its filename.
+3. **AES key** — If required, enter the key you are authorized to use for your game build. Leave the field blank to keep an existing key. For setup guidance, check `#faq` in [Dead By Daylight Rendering](https://discord.gg/EqpJYj5NbX).
+4. **Save and reload** — Wait for **Ready** and a nonzero character count. If the game just updated, recheck the mapping and key for that build.
+
+Keep `dbd-extract.config.json` private. It can contain the saved key. Share only the error message when asking for help.
 
 <a id="export"></a>
 
@@ -64,7 +79,12 @@ Look for **`S41_outfit_006.manifest.json`**. For multiple characters, open each 
 
 ### 7. Set up Blender once
 
-Install and enable the [PSK importer](https://github.com/Befzz/blender3d_import_psk_psa) first. In **Edit → Preferences → Add-ons → ▾ → Install from Disk…**, select `blender-addon/dbd_skin_importer.py`. Enable **SKI Skin import Manifest**.
+You need two add-ons. The PSK importer reads the 3D parts. SKI reads the manifest and connects those parts to their materials.
+
+1. Download the [PSK importer ZIP for this walkthrough](https://github.com/Frutto-Hub/blender3d_import_psk_psa/archive/17c17064b85f8465cce3b2f1f6cabe6b6678ab4a.zip). Keep this ZIP compressed.
+2. In Blender, open **Edit → Preferences → Add-ons → ▾ → Install from Disk…**. Select the PSK ZIP, search for **PSK** and enable **Import Unreal Skeleton Mesh**.
+3. Repeat **Install from Disk…** with `blender-addon/dbd_skin_importer.py` from the extracted SKI folder. Enable **SKI Skin import Manifest**.
+4. Start a new **General** scene. Select only the default cube and press **X → Delete**. Keep the camera and light. Save the project with **Ctrl+Shift+S**.
 
 ![Set up Blender once](docs/images/addons.png)
 
@@ -80,10 +100,34 @@ Press **Z → Material Preview**. This example imports four meshes for Sable War
 
 ![Check the result](docs/images/blender.png)
 
+<a id="thumbnail"></a>
+
+## Make your first 16:9 thumbnail
+
+### Frame the character
+
+1. In **Output Properties → Format**, set **1920 × 1080** at **100%**. For a quick test, use **50%**.
+2. In the 3D Viewport, select the torso and choose **View → Frame Selected**. Drag the middle mouse button to orbit, scroll to zoom and use **Shift + middle drag** to pan. Frame the face and shoulders on one side, leaving room for a title.
+3. Choose **View → Align View → Align Active Camera to View** (**Ctrl+Alt+Numpad 0**). Only the area inside the camera frame renders. For fine adjustments, open **N → View → View Lock → Camera to View**, adjust the framing, then turn the lock off.
+4. Optional pose · Save a copy first. Select the relevant armature in the Outliner, switch to **Pose Mode**, select a bone and press **R** to rotate. **Alt+R** clears that rotation. Return to **Object Mode**. If the outfit separates, undo and use the original pose for your first image.
+
+### Light, render and save
+
+1. Switch to **Z → Rendered** to check the actual scene lighting. Material Preview can use studio lights that disappear in the final render.
+2. Select **Light** in the Outliner. In **Light Data Properties**, choose **Area**. Try **500 W** and **3 m** size as a starting point. Move it in front of the face, slightly above and to one side. Aim it at the face with **R**. Adjust power until skin details are visible.
+3. For a cutout, enable **Render Properties → Film → Transparent**. For a solid background, leave it off and choose a **World Properties → Surface → Color**.
+4. Restore **100%**, press **F12** and wait for the render. In the result window choose **Image → Save As**, select **PNG** and **RGBA** for transparency, then click **Save As Image**. **Ctrl+S** in the main window saves the editable `.blend` project separately.
+5. Place the PNG on a 16:9 canvas in your image editor. Add a background behind the cutout and a short title in the empty space. Zoom out to phone size to check the face and title, then export the finished cover as JPG or PNG.
+
+[Blender camera controls](https://docs.blender.org/manual/en/4.5/editors/3dview/navigate/camera_view.html)
+
 <a id="help"></a>
 
 ## Troubleshooting
 
+- **No SKI tab** → Hover over the 3D Viewport, press **N** and check both add-ons in step 7.
+- **Missing model or textures** → Re-export with PNG and JSON enabled. Select the file ending in `.manifest.json`, keeping the whole export folder together.
+- **Dark or empty render** → Check the camera frame with **Numpad 0**, then check the light in **Rendered** view.
 - **No browser tab** → Open [SKI on this PC](http://127.0.0.1:5678/) while the app is running.
 - **Empty catalog** → Open **Settings**, check your Paks folder, `.usmap` and AES key, then choose **Save and reload**.
 - **Wrong colors** → Update the app and add-on together, export to a fresh folder and check the warnings below Manifest.
