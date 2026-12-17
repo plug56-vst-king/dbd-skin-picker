@@ -44,11 +44,11 @@ If **Ready** shows a character count, skip to step 3. Otherwise open **⚙ Setti
    - Click the file ending in `.usmap` → **Download raw file** (down arrow). Save it in a `mappings` folder beside the EXE. Create the folder if needed.
    - Click **Choose file** in Settings and pick the `.usmap` file, or right-click the file → **Copy as path** and paste the full path including the filename into SKI. Example after renaming the file → `C:\SKI\mappings\DBD-10.2.2.usmap`
 2. **AES key** → This unlocks the game files. SKI ships with a built-in key, so you can leave it blank. If the game changes its key, paste the new one (check `#faq` in [Dead By Daylight Rendering on Discord](https://discord.gg/EqpJYj5NbX)).
-3. **Paks folder** → Click **Choose folder** and pick `DeadByDaylight\Content\Paks`, or let **Auto detect** fill in Paks and UE for you.
+3. **Paks folder** → Click **Choose folder** and pick `DeadByDaylight\Content\Paks`, or let **Auto detect** fill it in.
 4. **UE version** → Use the value from **Auto detect** or keep the current value.
 5. Click **Save and reload** → wait for **Ready** and a character count above zero. **Close** only closes the settings window.
 
-**Auto detect** looks for Paks, UE and `.usmap` on this computer first. If it cannot find one, click **Choose file** or **Choose folder** and pick it yourself.
+**Auto detect** fills only the **Paks folder** and the **UE version** (it looks in Steam, Epic and game folders on this computer). It never touches the `.usmap` field: download the mapping from the GitHub link yourself, then click **Choose file** or paste the path.
 
 **After a game update**, download the new `.usmap` from the GitHub link above, replace the old file, and click **Save and reload**. SKI does not download mappings by itself.
 
