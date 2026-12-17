@@ -1,120 +1,94 @@
 # SKI Skin Picker
 
-Pick a Dead by Daylight skin → Export files → Open in Blender
+**English** · [ภาษาไทย](README.th.md)　 / 　[Download Windows x64 · v2.0.0](https://github.com/plug56-vst-king/dbd-skin-picker/releases/download/v2.0.0/dbd-skin-picker-v2.0.0-win-x64.zip)　 / 　[Blender Add-on · v1.3.0](https://github.com/plug56-vst-king/dbd-skin-picker/releases/download/v2.0.0/dbd_skin_importer.py)
 
-**[Download for Windows 64-bit (v2.0.0)](https://github.com/plug56-vst-king/dbd-skin-picker/releases/latest)** · [ภาษาไทย](#ภาษาไทย)
+Choose a Dead by Daylight outfit and bring its meshes and textures into Blender with one manifest.
 
-Update the app and the bundled add-on together. Re-export to a fresh folder. Older screenshots show DBD instead of SKI.
+| File | Where it goes |
+| --- | --- |
+| `SKI Skin Picker.exe` | Run on Windows to choose and export a skin |
+| `dbd_skin_importer.py` | Install once in Blender Preferences |
+| `*.manifest.json` | Created by SKI after export. Open it in Blender’s SKI tab |
 
-### 1. Start the app
+**Guide** · [Download](#download) · [Choose & export](#export) · [Blender](#blender) · [Troubleshooting](#help)
 
-Unzip → Run `SKI Skin Picker.exe` → Keep it open. In the browser, click **TH / EN** at the top right for English.
+Requires Blender 4.2 or newer. Screenshots use Blender 4.5. Click any image to enlarge it.
 
-### 2. Choose a character
+<a id="download"></a>
 
-Search by name or code. Try `S41` → Click **Sable Ward**.
+## Download & setup
 
-![Character search above the portraits, language switch at the top right](docs/images/characters.png)
+### 1. Download the Windows ZIP
 
-### 3. Pick your skins
+Under **Assets**, choose `dbd-skin-picker-v2.0.0-win-x64.zip`. The Blender add-on is included. Right-click the ZIP and choose **Extract All… → Extract**.
 
-Pick a full outfit or **Head → Torso → Legs** → Click **Next: review files** at the bottom right.
+![Download the Windows ZIP](docs/images/download.png)
 
-![Check marks show selected categories. Click a skin again to deselect it.](docs/images/skins.png)
+### 2. Start SKI
 
-### 4. Export files
+Run `SKI Skin Picker.exe` from the extracted folder. Keep it running while you use the browser. The `blender-addon` folder holds the file for step 7.
 
-Leave **Output folder** blank → Check **PNG + JSON** → **Export files** → **Open folder**.
+![Start SKI](docs/images/app.png)
 
-Open each character’s folder for its `.manifest.json`. The SKI add-on also imports older combined files side by side.
+<a id="export"></a>
 
-![The Manifest line below the export button shows the filename](docs/images/export.png)
+## Choose & export
 
-### 5. Blender
+### 3. Find Sable Ward
 
-<details>
-<summary>Missing the SKI tab? Install the add-ons</summary>
+Click **TH / EN** for English. Wait for **Ready**, then search for `S41` and click **Sable Ward**. If the list is empty, check the setup notes below.
 
-1. In Blender 4.2 or newer, install and enable `blender3d_import_psk_psa` first.
-2. **Edit → Preferences → Add-ons → ▾ → Install from Disk…**
-3. Select `blender-addon/dbd_skin_importer.py` from the ZIP → Enable **SKI Skin import Manifest**.
+![Find Sable Ward](docs/images/characters.png)
 
-</details>
+### 4. Pick an outfit
 
-Hover over the 3D Viewport → Press **N** → **SKI** on the right → **Import Skin Manifest (.json)**.
+Click **Outfit → S41_outfit_006**. For a custom look, pick **Head**, **Torso** and **Legs** individually. Click **Next: review files**.
 
-Select the `.manifest.json` file → Press **Z → Material Preview** to see the colours.
+![Pick an outfit](docs/images/skins.png)
 
-![Import Skin Manifest in the DBD sidebar next to the imported Sable Ward model](docs/images/blender.png)
+### 5. Export the files
 
-<details>
-<summary>Browser won’t open, empty catalog or wrong colours?</summary>
+Leave **Output folder** blank to use `exports`. Check **Include PNG textures** and **Include JSON properties**. Click **Export files**, then **Open folder**.
 
-- **No browser tab** → Open `http://127.0.0.1:5678/` on the PC running the app.
-- **Empty catalog** → ⚙ Settings → Check your Paks folder, .usmap and AES key → Save and reload.
-- **Wrong colours** → Keep the exported files together. Check the warnings below Manifest for missing materials.
+![Export the files](docs/images/export.png)
 
-</details>
+### 6. Find the manifest
 
----
+Look for **`S41_outfit_006.manifest.json`**. For multiple characters, open each character’s folder. Keep `DeadByDaylight` and the `.props.json` files beside the manifest so the importer can find the assets.
 
-## ภาษาไทย
+![Find the manifest](docs/images/manifest.png)
 
-เลือกสกิน Dead by Daylight → แตกไฟล์ → เปิดใน Blender
+<a id="blender"></a>
 
-**[ดาวน์โหลด Windows 64-bit (v2.0.0)](https://github.com/plug56-vst-king/dbd-skin-picker/releases/latest)** · [English](#ski-skin-picker)
+## Import into Blender
 
-อัปเดตแอปและ Addon ใน ZIP พร้อมกัน แล้วส่งออกลงโฟลเดอร์ใหม่ ภาพเก่าใช้ชื่อ DBD ตอนนี้ใช้ SKI
+### 7. Set up Blender once
 
-### 1. เปิดแอป
+Install and enable the [PSK importer](https://github.com/Befzz/blender3d_import_psk_psa) first. In **Edit → Preferences → Add-ons → ▾ → Install from Disk…**, select `blender-addon/dbd_skin_importer.py`. Enable **SKI Skin import Manifest**.
 
-แตก ZIP → เปิด `SKI Skin Picker.exe` ค้างไว้ → ใช้ต่อในเบราว์เซอร์
+![Set up Blender once](docs/images/addons.png)
 
-### 2. เลือกตัวละคร
+### 8. Import the character
 
-พิมพ์ชื่อหรือรหัส เช่น `S41` → กดรูป **Sable Ward**
+Hover over the 3D Viewport and press **N**. Open **SKI → Import Skin Manifest (.json)**. Select the `.manifest.json` from step 6 and click the blue import button.
 
-![ช่องค้นหาอยู่เหนือรูปตัวละคร ปุ่มตั้งค่าอยู่ขวาบน](docs/images/characters.png)
+![Import the character](docs/images/import.png)
 
-### 3. เลือกสกิน
+### 9. Check the result
 
-เลือกชุดเต็ม หรือ **หัว → ลำตัว → ขา** → กด **ถัดไป: ตรวจสอบไฟล์** ขวาล่าง
+Press **Z → Material Preview**. This example imports four meshes for Sable Ward. To try another outfit, repeat steps 3–6 and 8.
 
-![หมวดที่เลือกแล้วมีเครื่องหมายถูก กดรูปเดิมซ้ำเพื่อยกเลิก](docs/images/skins.png)
+![Check the result](docs/images/blender.png)
 
-### 4. แตกไฟล์
+<a id="help"></a>
 
-เว้นช่องปลายทางว่าง → ติ๊ก **PNG + JSON** → กด **แตกไฟล์ลงโฟลเดอร์** → **เปิดโฟลเดอร์**
+## Troubleshooting
 
-แยกไฟล์ `.manifest.json` ตามตัวละคร ส่วนไฟล์รวมเก่า เปิดด้วย SKI ได้ ตัวละครจะยืนข้างกัน
+- **No browser tab** → Open [SKI on this PC](http://127.0.0.1:5678/) while the app is running.
+- **Empty catalog** → Open **Settings**, check your Paks folder, `.usmap` and AES key, then choose **Save and reload**.
+- **Wrong colors** → Update the app and add-on together, export to a fresh folder and check the warnings below Manifest.
 
-![ดูชื่อไฟล์ที่บรรทัด Manifest ใต้ปุ่มแตกไฟล์](docs/images/export.png)
-
-### 5. Blender
-
-<details>
-<summary>ยังไม่มีแท็บ SKI? กดดูวิธีติดตั้ง</summary>
-
-1. ใช้ Blender 4.2 ขึ้นไป → ติดตั้งและเปิด `blender3d_import_psk_psa` ก่อน
-2. **Edit → Preferences → Add-ons → ▾ → Install from Disk…**
-3. เลือก `blender-addon/dbd_skin_importer.py` จาก ZIP → เปิด **SKI Skin import Manifest**
-
-</details>
-
-ชี้เมาส์ในช่อง 3D → กด **N** → แท็บ **SKI** ด้านขวา → **Import Skin Manifest (.json)**
-
-เลือกไฟล์ `.manifest.json` → กด **Z → Material Preview** เพื่อดูสี
-
-![ปุ่ม Import Skin Manifest อยู่ด้านบนของแถบ DBD ข้างโมเดล Sable Ward](docs/images/blender.png)
-
-<details>
-<summary>เว็บไม่เปิด / ไม่เจอตัวละคร / สีเพี้ยน</summary>
-
-- **เว็บไม่เปิด** → เปิด `http://127.0.0.1:5678/` บนเครื่องที่รันแอป
-- **ไม่เจอตัวละคร** → ⚙ ตั้งค่า → ตรวจโฟลเดอร์ Paks, ไฟล์ .usmap และคีย์ AES ของคุณ → บันทึกและโหลดใหม่
-- **สีเพี้ยน** → เก็บไฟล์ที่แตกไว้ด้วยกัน ตรวจคำเตือนใต้ Manifest ถ้าหาวัสดุไม่เจอ บางชิ้นจะใช้สีพื้นฐาน
-
-</details>
+<a id="reference"></a>
 
 <details>
 <summary>v2.0.0 · Build · CLI · ข้อจำกัด / License</summary>
