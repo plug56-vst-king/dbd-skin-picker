@@ -45,7 +45,7 @@ If **Ready** shows a character count, skip to step 3. Otherwise open **⚙ Setti
 3. **usmap path** → This file tells SKI how to read the skin tables. Check the patch number on the game title screen. Open [GitHub → Mappings](https://github.com/masusder/FModel-DbdMappings/tree/main/Mappings) and choose the matching folder. For example, `10.2.2` is a live patch. Folders ending in `_ptb` are for the Public Test Build.
    - Click the file ending in `.usmap` → **Download raw file** (down arrow). Save it in a `mappings` folder beside the EXE. Create the folder if needed.
    - Right-click the file → **Copy as path**. Paste the full path including the filename into SKI. Remove any surrounding `"` marks. Example after renaming the file → `C:\SKI\mappings\DBD-10.2.2.usmap`
-4. **UE version** → Keep SKI’s default Unreal Engine version. If the preview shows a separate **Game patch** field, enter the version from the game title screen there.
+4. **UE version** → Keep SKI’s default Unreal Engine version. The **Game patch** field appears only when no `.usmap` file is set and SKI downloads the mapping itself; enter the version from the game title screen there.
 5. Click **Save and reload** → wait for **Ready** and a character count above zero.
 
 **After a game update**, check the patch and repeat step 3. If the folder is missing, wait for the community update. **Sync latest .usmap** in v2.0.0 can fetch a test build. When using a local file, go straight to **Save and reload**.
