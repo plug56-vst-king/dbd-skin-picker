@@ -1,7 +1,10 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
+using CUE4Parse.MappingsProvider.Usmap;
 using CUE4Parse.UE4.Assets.Exports.SkeletalMesh;
 using CUE4Parse.UE4.Assets.Exports.StaticMesh;
 using CUE4Parse.UE4.Assets.Exports.Texture;
@@ -18,29 +21,145 @@ internal record ConfigRequest(string? PaksDir, string? AesKey, string? UsmapPath
 internal record SelectionRequest(string[]? ItemIds);
 internal record ExtractRequest(string[]? ItemIds, string? OutDir, bool? IncludeTextures, bool? IncludeProps);
 internal record FolderRequest(string? Path);
+internal record PickRequest(string? InitialPath, string? Title);
 internal record StartupProgress(string Stage, int? Percent = null);
 
 internal static class WebServer
 {
+    private static int latestMappingBusy;
+
     private static string SafeFolderName(string name)
     {
         var invalid = Path.GetInvalidFileNameChars();
         var safe = new string(name.Select(c => invalid.Contains(c) || char.IsControl(c) ? '_' : c).ToArray()).Trim().TrimEnd('.');
         return string.IsNullOrEmpty(safe) ? "Unknown" : safe;
     }
-    private static async Task<string> DownloadLatestUsmapAsync(string? endpointUrl, int timeoutSec)
+    private static void RequireMapping(AppConfig config)
     {
-        using var http = new HttpClient();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSec));
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("dbd-extract/1.0");
-        var index = JObject.Parse(await http.GetStringAsync(endpointUrl ?? "https://masusder.github.io/FModel-DbdMappings/index.json", timeout.Token));
-        var entry = index["latest"] ?? throw new InvalidOperationException("Latest mapping not found");
-        var mapUrl = (string?)entry["url"] ?? throw new InvalidOperationException("Missing mapping URL");
-        var filename = Path.GetFileName((string?)entry["fileName"] ?? "latest.usmap");
-        var data = await http.GetByteArrayAsync(mapUrl, timeout.Token);
-        var dir = Path.Combine(AppContext.BaseDirectory, "mappings"); Directory.CreateDirectory(dir);
-        var dest = Path.Combine(dir, filename); await File.WriteAllBytesAsync(dest, data, timeout.Token);
-        return dest;
+        if (string.IsNullOrWhiteSpace(config.UsmapPath) || !File.Exists(config.UsmapPath))
+            throw new FileNotFoundException("Select a .usmap file in Settings.");
+        config.GameVersion = null;
+    }
+
+    private static string CleanPath(string? value) => value?.Trim().Trim('"') ?? "";
+
+    private static async Task<string?> PickPathAsync(string? initialPath, string? title, bool folder)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("The file picker is only available on Windows.");
+        const string pickerSetup = """
+            Add-Type -AssemblyName System.Windows.Forms
+            Add-Type @"
+            using System;
+            using System.Text;
+            using System.Runtime.InteropServices;
+            using System.Windows.Forms;
+            public class SkiOwner : IWin32Window {
+              public IntPtr Handle { get; private set; }
+              public SkiOwner(IntPtr h) { Handle = h; }
+            }
+            public static class SkiDialogWin {
+              public delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+              [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr lParam);
+              [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+              [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+              [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr hWnd, StringBuilder sb, int max);
+              [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+              [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+              [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+              [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int cmd);
+              public static IntPtr FindDialog(uint targetPid) {
+                IntPtr found = IntPtr.Zero;
+                EnumWindows((h,l) => {
+                  if (!IsWindowVisible(h)) return true;
+                  uint pid; GetWindowThreadProcessId(h, out pid);
+                  if (pid != targetPid) return true;
+                  var cls = new StringBuilder(64); GetClassName(h, cls, 64);
+                  if (cls.ToString() == "#32770") { found = h; return false; }
+                  return true;
+                }, IntPtr.Zero);
+                return found;
+              }
+              public static void Front(IntPtr h) {
+                ShowWindow(h, 9);
+                SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040);
+                SetForegroundWindow(h);
+              }
+            }
+            "@ -ReferencedAssemblies System.Windows.Forms
+            $script:skiPid = $PID
+            $script:skiOwner = New-Object SkiOwner([SkiDialogWin]::GetForegroundWindow())
+            $script:skiTimer = New-Object System.Windows.Forms.Timer
+            $script:skiTimer.Interval = 150
+            $script:skiTimer.Add_Tick({
+              $handle = [SkiDialogWin]::FindDialog([uint32]$script:skiPid)
+              if ($handle -ne [IntPtr]::Zero) {
+                [SkiDialogWin]::Front($handle)
+                $script:skiTimer.Stop()
+              }
+            })
+            $script:skiTimer.Start()
+            """;
+        var dialogScript = folder ? """
+            $script:skiDialog = New-Object System.Windows.Forms.FolderBrowserDialog
+            $script:skiDialog.Description = $env:SKI_DIALOG_TITLE
+            $script:skiDialog.ShowNewFolderButton = $false
+            $start = $env:SKI_DIALOG_INITIAL
+            $validStart = $false
+            if ($start) {
+              if (Test-Path -LiteralPath $start -PathType Container) { $script:skiDialog.SelectedPath = $start; $validStart = $true }
+              else {
+                $parent = Split-Path -Parent $start
+                if ($parent -and (Test-Path -LiteralPath $parent -PathType Container)) { $script:skiDialog.SelectedPath = $parent; $validStart = $true }
+              }
+            }
+            if (-not $validStart) { $script:skiDialog.SelectedPath = $env:SKI_DIALOG_FALLBACK }
+            if ($script:skiDialog.ShowDialog($script:skiOwner) -eq [System.Windows.Forms.DialogResult]::OK -and $script:skiDialog.SelectedPath) {
+              [Console]::Out.Write([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($script:skiDialog.SelectedPath)))
+            }
+            """ : """
+            $script:skiDialog = New-Object System.Windows.Forms.OpenFileDialog
+            $script:skiDialog.Title = $env:SKI_DIALOG_TITLE
+            $script:skiDialog.Filter = 'USMAP mapping (*.usmap)|*.usmap|All files (*.*)|*.*'
+            $script:skiDialog.CheckFileExists = $true
+            $start = $env:SKI_DIALOG_INITIAL
+            if ($start -and (Test-Path -LiteralPath $start -PathType Leaf)) {
+              $script:skiDialog.InitialDirectory = Split-Path -Parent $start
+              $script:skiDialog.FileName = Split-Path -Leaf $start
+            } elseif ($start) {
+              $dir = if (Test-Path -LiteralPath $start -PathType Container) { $start } else { Split-Path -Parent $start }
+              if ($dir -and (Test-Path -LiteralPath $dir -PathType Container)) { $script:skiDialog.InitialDirectory = $dir }
+            }
+            if (-not $script:skiDialog.InitialDirectory) { $script:skiDialog.InitialDirectory = $env:SKI_DIALOG_FALLBACK }
+            if ($script:skiDialog.ShowDialog($script:skiOwner) -eq [System.Windows.Forms.DialogResult]::OK -and $script:skiDialog.FileName) {
+              [Console]::Out.Write([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($script:skiDialog.FileName)))
+            }
+            """;
+        var script = pickerSetup + "\n" + dialogScript;
+        var fallback = folder
+            ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            : Directory.Exists(Path.Combine(AppContext.BaseDirectory, "mappings")) ? Path.Combine(AppContext.BaseDirectory, "mappings") : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var psi = new ProcessStartInfo("powershell.exe")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        psi.ArgumentList.Add("-NoProfile");
+        psi.ArgumentList.Add("-STA");
+        psi.ArgumentList.Add("-Command");
+        psi.ArgumentList.Add(script);
+        psi.Environment["SKI_DIALOG_TITLE"] = string.IsNullOrWhiteSpace(title) ? (folder ? "Select folder" : "Select file") : title;
+        psi.Environment["SKI_DIALOG_INITIAL"] = CleanPath(initialPath);
+        psi.Environment["SKI_DIALOG_FALLBACK"] = fallback ?? "";
+        using var process = Process.Start(psi) ?? throw new InvalidOperationException("Could not open the picker.");
+        var outputTask = process.StandardOutput.ReadToEndAsync();
+        var errorTask = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        var output = (await outputTask).Trim();
+        var error = (await errorTask).Trim();
+        if (process.ExitCode != 0) throw new InvalidOperationException(string.IsNullOrWhiteSpace(error) ? "Could not open the picker." : error);
+        return output.Length == 0 ? null : Encoding.UTF8.GetString(Convert.FromBase64String(output));
     }
 
     public static async Task<int> Run(AppConfig initial, List<string> args)
@@ -60,7 +179,6 @@ internal static class WebServer
         string? problem = null;
         StartupProgress? startup = new("preparing");
         void ReportStartup(string stage, int? percent = null) => Volatile.Write(ref startup, new(stage, percent));
-        void Reload(Action<string, int?>? reportProgress = null) { catalog?.Dispose(); catalog = null; try { catalog = new CatalogService(config, reportProgress); problem = null; } catch (Exception ex) { problem = ex.Message; Console.Error.WriteLine(ex); } }
         app.Use(async (ctx, next) => {
             var host = ctx.Request.Host.Host;
             if (host != "127.0.0.1" && host != "localhost") { ctx.Response.StatusCode = 403; return; }
@@ -79,24 +197,24 @@ internal static class WebServer
                 return Results.Ok(new { status = "loading", ready = false, progress });
 
             await gate.WaitAsync();
-            try { return Results.Ok(new { status = catalog == null ? "error" : "ok", ready = catalog != null, error = problem, config = new { config.PaksDir, aesConfigured = !string.IsNullOrWhiteSpace(config.AesKey), config.UsmapPath, ueVersion = config.UeVersion.ToString() }, mountedFiles = catalog?.MountedFiles ?? 0, characterCount = catalog?.Characters.Count ?? 0, itemCount = catalog?.Items.Count ?? 0 }); }
+            try { return Results.Ok(new { status = catalog == null ? "error" : "ok", ready = catalog != null, error = problem, config = new { config.PaksDir, aesConfigured = !string.IsNullOrWhiteSpace(config.AesKey), usmapPath = config.UsmapPath, ueVersion = config.UeVersion.ToString() }, mountedFiles = catalog?.MountedFiles ?? 0, characterCount = catalog?.Characters.Count ?? 0, itemCount = catalog?.Items.Count ?? 0 }); }
             finally { gate.Release(); }
         });
         app.MapGet("/api/catalog", async () => { await gate.WaitAsync(); try { return catalog == null ? Results.Problem(problem, statusCode:503) : Results.Ok(new { characters = catalog.Characters, items = catalog.Items }); } finally { gate.Release(); } });
         app.MapGet("/api/icon", async (string path, HttpContext ctx) => { await gate.WaitAsync(); try { if (catalog == null) return Results.Problem(problem,statusCode:503); try { var bytes = catalog.RenderIconPng(path); ctx.Response.Headers.CacheControl = "public, max-age=86400"; return Results.File(bytes,"image/png"); } catch (Exception ex) { return Results.NotFound(new { error = ex.Message }); } } finally { gate.Release(); } });
         app.MapPost("/api/config", async (ConfigRequest r) => { await gate.WaitAsync(); try {
-            if (!Enum.TryParse<EGame>(r.UeVersion,true,out var version)) return Results.BadRequest(new { error = "Invalid UE version" });
-            var candidate = new AppConfig { PaksDir = r.PaksDir, AesKey = string.IsNullOrWhiteSpace(r.AesKey) ? config.AesKey : r.AesKey, UsmapPath = r.UsmapPath, UeVersion = version, UeVersionExplicit = true };
-            CatalogService test; try { test = new CatalogService(candidate); } catch (Exception ex) { return Results.BadRequest(new { error = ex.Message }); }
+            EGame version;
+            if (string.IsNullOrWhiteSpace(r.UeVersion)) version = config.UeVersion;
+            else if (!Enum.TryParse<EGame>(r.UeVersion.Trim(), true, out version)) return Results.BadRequest(new { error = "Invalid UE version" });
+            var paksDir = CleanPath(r.PaksDir);
+            var candidate = new AppConfig { PaksDir = paksDir.Length == 0 ? config.PaksDir : paksDir, AesKey = string.IsNullOrWhiteSpace(r.AesKey) ? config.AesKey : r.AesKey.Trim(), UsmapPath = CleanPath(r.UsmapPath), UeVersion = version, UeVersionExplicit = true };
+            CatalogService test; try {
+                RequireMapping(candidate);
+                test = new CatalogService(candidate);
+            } catch (Exception ex) { return Results.BadRequest(new { error = ex.Message }); }
             var file = Path.Combine(AppContext.BaseDirectory,"dbd-extract.config.json");
             try { await File.WriteAllTextAsync(file,JsonConvert.SerializeObject(new { paksDir=candidate.PaksDir, aesKey=candidate.AesKey, usmapPath=candidate.UsmapPath, ueVersion=candidate.UeVersion.ToString() },Formatting.Indented)); } catch { test.Dispose(); throw; }
             catalog?.Dispose(); catalog=test; config=candidate; problem=null; return Results.Ok(new { status="ok" });
-        } finally { gate.Release(); } });
-        app.MapPost("/api/sync-map", async () => { await gate.WaitAsync(); try {
-            var dest = await DownloadLatestUsmapAsync(config.MappingEndpointUrl, 60); config.UsmapPath = dest;
-            await File.WriteAllTextAsync(Path.Combine(AppContext.BaseDirectory,"dbd-extract.config.json"),JsonConvert.SerializeObject(new { paksDir=config.PaksDir, aesKey=config.AesKey, usmapPath=dest, ueVersion=config.UeVersion.ToString() },Formatting.Indented));
-            if (!string.IsNullOrWhiteSpace(config.PaksDir)) Reload();
-            return Results.Ok(new { status=string.IsNullOrWhiteSpace(config.PaksDir) || catalog != null ? "ok" : "error", usmapPath=dest, loaded=catalog != null, error=string.IsNullOrWhiteSpace(config.PaksDir) ? null : problem });
         } finally { gate.Release(); } });
         List<Resolved> ResolveSelection(string[]? ids)
         {
@@ -232,6 +350,55 @@ internal static class WebServer
             return Results.Empty;
         } finally { gate.Release(); } });
         app.MapPost("/api/open-folder", (FolderRequest r) => { if (string.IsNullOrWhiteSpace(r.Path) || !Directory.Exists(r.Path)) return Results.BadRequest(new { error="Folder does not exist" }); Process.Start(new ProcessStartInfo("explorer.exe",Path.GetFullPath(r.Path)) { UseShellExecute=true }); return Results.Ok(new { status="ok" }); });
+        app.MapGet("/api/auto-detect", () => {
+            try {
+                var probe = Program.DetectSettings();
+                var paks = !string.IsNullOrWhiteSpace(probe.PaksDir) && Directory.Exists(probe.PaksDir) ? probe.PaksDir : null;
+                return Results.Ok(new { paksDir = paks, ueVersion = probe.UeVersion.ToString() });
+            } catch (Exception ex) { return Results.BadRequest(new { error = ex.Message }); }
+        });
+        app.MapPost("/api/pick-folder", async (PickRequest r) => {
+            try {
+                var path = await PickPathAsync(r.InitialPath, r.Title, folder: true);
+                return Results.Ok(new { status = path == null ? "cancelled" : "ok", path });
+            } catch (Exception ex) { return Results.BadRequest(new { error = ex.Message }); }
+        });
+        app.MapPost("/api/pick-file", async (PickRequest r) => {
+            try {
+                var path = await PickPathAsync(r.InitialPath, r.Title, folder: false);
+                return Results.Ok(new { status = path == null ? "cancelled" : "ok", path });
+            } catch (Exception ex) { return Results.BadRequest(new { error = ex.Message }); }
+        });
+        app.MapPost("/api/latest-mapping", async () => {
+            if (Interlocked.Exchange(ref latestMappingBusy, 1) == 1) return Results.Conflict(new { error = "The latest mapping is already downloading." });
+            try {
+                var dir = Path.Combine(AppContext.BaseDirectory, "mappings");
+                Directory.CreateDirectory(dir);
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("dbd-extract/1.0");
+                var indexUrl = Environment.GetEnvironmentVariable("SKI_MAPPING_INDEX_URL") ?? Program.DefaultMappingUrl; // shortcut: env hook for offline failure tests; drop when a real settings field exists
+                var index = JObject.Parse(await http.GetStringAsync(indexUrl));
+                var entry = index["latest"] ?? throw new InvalidOperationException("The mapping index has no 'latest' entry.");
+                var url = entry["url"]?.ToString() ?? "";
+                var fileName = Path.GetFileName(entry["fileName"]?.ToString() ?? "");
+                if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && !(uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback))) throw new InvalidOperationException("The mapping index has an invalid url.");
+                if (!fileName.EndsWith(".usmap", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("The mapping index has an invalid fileName.");
+                var bytes = await http.GetByteArrayAsync(uri);
+                _ = new UsmapParser(bytes, fileName, StringComparer.OrdinalIgnoreCase); // same usmap parser the app loads mappings with; throws on a broken payload
+                var dest = Path.Combine(dir, fileName);
+                if (File.Exists(dest) && !File.ReadAllBytes(dest).AsSpan().SequenceEqual(bytes))
+                    dest = Path.Combine(dir, Path.GetFileNameWithoutExtension(fileName) + "-" + Convert.ToHexString(SHA256.HashData(bytes))[..8].ToLowerInvariant() + ".usmap"); // keep a same-name mapping that may still be in use until the user saves
+                if (!File.Exists(dest)) {
+                    var temp = Path.Combine(dir, ".download-" + fileName);
+                    try { await File.WriteAllBytesAsync(temp, bytes); File.Move(temp, dest); }
+                    finally { if (File.Exists(temp)) File.Delete(temp); }
+                }
+                var match = Regex.Match(fileName, @"^DBD-(?<version>[0-9.]+)(?<ptb>_PTB)?\.usmap$", RegexOptions.IgnoreCase);
+                var version = match.Success ? match.Groups["version"].Value : Path.GetFileNameWithoutExtension(fileName);
+                return Results.Ok(new { status = "ok", version, ptb = match.Success && match.Groups["ptb"].Success, fileName = Path.GetFileName(dest), path = dest, bytes = bytes.Length });
+            } catch (Exception ex) { return Results.BadRequest(new { error = ex.Message }); }
+            finally { Volatile.Write(ref latestMappingBusy, 0); }
+        });
         await gate.WaitAsync();
         await app.StartAsync();
         var address=$"http://127.0.0.1:{port}/"; Console.WriteLine($"SKI Skin Picker: {address}");
@@ -239,14 +406,11 @@ internal static class WebServer
         var initialLoad = Task.Run(async () => {
             try
             {
-                if (string.IsNullOrWhiteSpace(config.UsmapPath) || !File.Exists(config.UsmapPath))
-                {
-                    ReportStartup("mapping");
-                    try { config.UsmapPath = await DownloadLatestUsmapAsync(config.MappingEndpointUrl, 15); }
-                    catch (Exception ex) { Console.Error.WriteLine($"Mapping auto-sync: {ex.Message}"); }
-                }
-                Reload(ReportStartup);
+                ReportStartup("mapping");
+                RequireMapping(config);
+                catalog = new CatalogService(config, ReportStartup);
             }
+            catch (Exception ex) { problem = ex.Message; Console.Error.WriteLine(ex.Message); }
             finally
             {
                 Volatile.Write(ref startup, null);

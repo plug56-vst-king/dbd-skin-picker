@@ -50,7 +50,9 @@ If **Ready** shows a character count, skip to step 3. Otherwise open **⚙ Setti
 
 **Auto detect** fills only the **Paks folder** and the **UE version** (it looks in Steam, Epic and game folders on this computer). It never touches the `.usmap` field: download the mapping from the GitHub link yourself, then click **Choose file** or paste the path.
 
-**After a game update**, download the new `.usmap` from the GitHub link above, replace the old file, and click **Save and reload**. SKI does not download mappings by itself.
+**Load latest mapping** (beside **Choose file**) downloads the newest mapping listed on the [GitHub index](https://masusder.github.io/FModel-DbdMappings/index.json) into the `mappings` folder beside the EXE, checks it with the same reader SKI uses for mappings, and fills the `.usmap` field with it. It does not save or reload by itself: check that the version shown matches your game, then click **Save and reload**. The newest entry can be a PTB build. If a different file with the same name is already in `mappings`, the new file is saved under a name with a short hash so the mapping you are using stays untouched until you save. If the download fails or the file is broken, your previous file, field value and saved settings stay as they were.
+
+**After a game update**, click **Load latest mapping** (or download a `.usmap` from the GitHub link above) and check the version, then click **Save and reload**. If the newest mapping is not the right patch for your game, pick the matching file from GitHub and click **Save and reload** instead. SKI downloads a mapping only when you click **Load latest mapping**, and applies it only when you click **Save and reload**.
 
 Keep `dbd-extract.config.json` private. It can contain the saved key. Share only the error message when asking for help.
 

@@ -8,6 +8,7 @@ bl_info = {
 }
 
 import json
+import math
 import os
 import re
 from pathlib import Path
@@ -183,7 +184,20 @@ def build_material(path, index, cache, issues):
             for socket, value in zip(("Color1", "Color2"), ends):
                 color.inputs[socket].default_value = tuple(value[k] for k in "RGB") + (1.0,)
     if not color:
-        issues.append(f"{name}: no usable base color")
+        smoke = colors.get("enity smoke_color")
+        rgb = None
+        if isinstance(smoke, dict):
+            try:
+                values = [smoke[k] for k in "RGB"]
+                if all(isinstance(v, (int, float)) and not isinstance(v, bool)
+                       and math.isfinite(float(v)) for v in values):
+                    rgb = tuple(float(v) for v in values)
+            except (KeyError, OverflowError, ValueError, TypeError):
+                rgb = None
+        if rgb is not None:
+            bsdf.inputs["Base Color"].default_value = rgb + (1.0,)
+        else:
+            issues.append(f"{name}: no usable base color")
     if color:
         links.new(color.outputs["Color"], bsdf.inputs["Base Color"])
     orm = sided(image_node(ORM, True, 230), "AORoughnessMetallic || Second Side", True, 230)

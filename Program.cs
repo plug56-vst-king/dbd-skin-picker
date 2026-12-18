@@ -29,13 +29,16 @@ internal sealed class AppConfig
     public string? AesKey { get; set; }
     public string? UsmapPath { get; set; }
     public string? MappingEndpointUrl { get; set; }
+    public string? GameVersion { get; set; }
+    public string? MappingBuild { get; set; }
     public EGame UeVersion { get; set; } = EGame.GAME_DeadByDaylight_Old;
     public bool UeVersionExplicit { get; set; }
 }
 
 internal static class Program
 {
-    private const string DefaultMappingUrl = "https://masusder.github.io/FModel-DbdMappings/index.json";
+    internal const string DefaultMappingUrl = "https://masusder.github.io/FModel-DbdMappings/index.json";
+    internal const string DefaultAesKey = "0x22b1639b548124925cf7b9cbaa09f9ac295fcf0324586d6b37ee1d42670b39b3";
     private const string DefaultMappingsDir = @"C:\Tools\FModel\Mappings";
 
     public static async Task<int> Main(string[] args)
@@ -53,8 +56,9 @@ internal static class Program
             var rest = args.Skip(1).ToArray();
             var cfg = ParseGlobalFlags(rest, out var cmdArgs);
             LoadSavedSettings(cfg);
-            LoadFModelSettings(cfg);
-            AutoDetectSettings(cfg);
+            LoadFModelSettings(cfg, useMapping: cmd != "ui");
+            if (string.IsNullOrWhiteSpace(cfg.AesKey)) cfg.AesKey = DefaultAesKey;
+            AutoDetectSettings(cfg, useMapping: cmd != "ui");
 
             return cmd switch
             {
@@ -135,10 +139,20 @@ Global flags (auto-loaded from %APPDATA%\FModel\AppSettings.json if omitted):
         cfg.PaksDir ??= (string?)saved["paksDir"];
         cfg.AesKey ??= (string?)saved["aesKey"];
         cfg.UsmapPath ??= (string?)saved["usmapPath"];
+        cfg.GameVersion = (string?)saved["gameVersion"];
+        cfg.MappingBuild = (string?)saved["mappingBuild"];
         if (!cfg.UeVersionExplicit && Enum.TryParse<EGame>((string?)saved["ueVersion"], true, out var version)) { cfg.UeVersion = version; cfg.UeVersionExplicit = true; }
     }
 
-    internal static void LoadFModelSettings(AppConfig cfg)
+    internal static AppConfig DetectSettings()
+    {
+        var probe = new AppConfig();
+        LoadFModelSettings(probe, useMapping: false);
+        AutoDetectSettings(probe, useMapping: false);
+        return probe;
+    }
+
+    internal static void LoadFModelSettings(AppConfig cfg, bool useMapping)
     {
         if (!File.Exists(cfg.SettingsPath)) return;
         var root = JObject.Parse(File.ReadAllText(cfg.SettingsPath));
@@ -179,7 +193,7 @@ Global flags (auto-loaded from %APPDATA%\FModel\AppSettings.json if omitted):
                         var url = ep["Url"]?.ToString();
                         if (!string.IsNullOrEmpty(fp) && fp.EndsWith(".usmap", StringComparison.OrdinalIgnoreCase))
                         {
-                            cfg.UsmapPath ??= fp;
+                            if (useMapping) cfg.UsmapPath ??= fp;
                             cfg.MappingEndpointUrl ??= url;
                             break;
                         }
@@ -189,7 +203,7 @@ Global flags (auto-loaded from %APPDATA%\FModel\AppSettings.json if omitted):
         }
     }
 
-    internal static void AutoDetectSettings(AppConfig cfg)
+    internal static void AutoDetectSettings(AppConfig cfg, bool useMapping)
     {
         if (string.IsNullOrWhiteSpace(cfg.PaksDir) || !Directory.Exists(cfg.PaksDir))
         {
@@ -249,7 +263,7 @@ Global flags (auto-loaded from %APPDATA%\FModel\AppSettings.json if omitted):
                 catch (Exception ex) { Console.Error.WriteLine($"Paks detection: {ex.Message}"); }
             }
         }
-        if (string.IsNullOrWhiteSpace(cfg.UsmapPath) || !File.Exists(cfg.UsmapPath))
+        if (useMapping && (string.IsNullOrWhiteSpace(cfg.UsmapPath) || !File.Exists(cfg.UsmapPath)))
         {
             try
             {
