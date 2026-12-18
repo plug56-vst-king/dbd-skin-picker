@@ -1,6 +1,6 @@
 # SKI Skin Picker
 
-[English](README.md) · **ภาษาไทย**　 / 　[ดาวน์โหลด Windows x64 · v2.0.0](https://github.com/plug56-vst-king/dbd-skin-picker/releases/download/v2.0.0/dbd-skin-picker-v2.0.0-win-x64.zip)　 / 　[Blender Add-on · v1.3.0](https://github.com/plug56-vst-king/dbd-skin-picker/releases/download/v2.0.0/dbd_skin_importer.py)
+[English](README.md) · **ภาษาไทย**　 / 　[ดาวน์โหลด Windows x64 · v2.0.0](https://github.com/plug56-vst-king/dbd-skin-picker/releases/download/v2.0.1/dbd-skin-picker-v2.0.1-win-x64.zip)　 / 　[Blender Add-on · v1.3.0](https://github.com/plug56-vst-king/dbd-skin-picker/releases/download/v2.0.1/dbd_skin_importer.py)
 
 [คู่มือตั้งค่า](#setup) · [Mapping (.usmap) ↗](https://github.com/masusder/FModel-DbdMappings/tree/main/Mappings) · [Discord #faq ↗](https://discord.gg/EqpJYj5NbX)
 
@@ -24,7 +24,7 @@
 
 ### 1. ดาวน์โหลด ZIP สำหรับ Windows
 
-ใน **Assets** เลือก `dbd-skin-picker-v2.0.0-win-x64.zip` มี Add-on อยู่ในชุดแล้ว คลิกขวาที่ ZIP → **Extract All… → Extract**
+ใน **Assets** เลือก `dbd-skin-picker-v2.0.1-win-x64.zip` มี Add-on อยู่ในชุดแล้ว คลิกขวาที่ ZIP → **Extract All… → Extract**
 
 ![ดาวน์โหลด ZIP สำหรับ Windows](docs/images/download.png)
 

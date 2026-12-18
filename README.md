@@ -1,6 +1,6 @@
 # SKI Skin Picker
 
-**English** · [ภาษาไทย](README.th.md)　 / 　[Download Windows x64 · v2.0.0](https://github.com/plug56-vst-king/dbd-skin-picker/releases/download/v2.0.0/dbd-skin-picker-v2.0.0-win-x64.zip)　 / 　[Blender Add-on · v1.3.0](https://github.com/plug56-vst-king/dbd-skin-picker/releases/download/v2.0.0/dbd_skin_importer.py)
+**English** · [ภาษาไทย](README.th.md)　 / 　[Download Windows x64 · v2.0.0](https://github.com/plug56-vst-king/dbd-skin-picker/releases/download/v2.0.1/dbd-skin-picker-v2.0.1-win-x64.zip)　 / 　[Blender Add-on · v1.3.0](https://github.com/plug56-vst-king/dbd-skin-picker/releases/download/v2.0.1/dbd_skin_importer.py)
 
 [Settings tutorial](#setup) · [Mapping (.usmap) ↗](https://github.com/masusder/FModel-DbdMappings/tree/main/Mappings) · [Discord #faq ↗](https://discord.gg/EqpJYj5NbX)
 
@@ -24,7 +24,7 @@ Requires Blender 4.2 or newer. Screenshots use Blender 4.5. Click any image to e
 
 ### 1. Download the Windows ZIP
 
-Under **Assets**, choose `dbd-skin-picker-v2.0.0-win-x64.zip`. The Blender add-on is included. Right-click the ZIP and choose **Extract All… → Extract**.
+Under **Assets**, choose `dbd-skin-picker-v2.0.1-win-x64.zip`. The Blender add-on is included. Right-click the ZIP and choose **Extract All… → Extract**.
 
 ![Download the Windows ZIP](docs/images/download.png)
 

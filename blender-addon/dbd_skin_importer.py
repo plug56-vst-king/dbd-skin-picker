@@ -1,7 +1,7 @@
 bl_info = {
     "name": "SKI Skin import Manifest",
     "author": "OpenBot",
-    "version": (1, 3, 0),
+    "version": (1, 3, 1),
     "blender": (4, 2, 0),
     "location": "File > Import; View3D > Sidebar > SKI",
     "category": "Import-Export",
